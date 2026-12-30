@@ -1,4 +1,6 @@
-// Pure formatting, localization, and human-friendly Polish copy helpers for Internal DevTools v2.0.
+// Pure formatting, localization, and human-friendly copy helpers for Internal DevTools v2.3.
+
+import { getLang, getLocaleTag, plEn, t } from './i18n.mjs';
 
 export const RANGE_LABELS = {
   '24h': '24h',
@@ -8,7 +10,16 @@ export const RANGE_LABELS = {
 };
 
 /**
- * Polish pluralization helper.
+ * Live localized range label helper.
+ * @param {string} range
+ * @returns {string}
+ */
+export function rangeLabel(range) {
+  return range === 'all' ? t('range.all') : String(range || '');
+}
+
+/**
+ * Polish pluralization helper (kept exported for backwards compatibility).
  * @param {number} n
  * @param {string} one - singular form (1)
  * @param {string} few - paucal form (2-4, except 12-14)
@@ -84,10 +95,12 @@ export function fmtTps(v) {
 
 export function fmtCountdownShort(iso, remainingPct) {
   if (!iso) {
-    return remainingPct !== null && remainingPct !== undefined && remainingPct < 100 ? 'aktywne okno' : 'pełny';
+    return remainingPct !== null && remainingPct !== undefined && remainingPct < 100
+      ? t('quota.activeWindow')
+      : t('quota.fullWord');
   }
   const diff = Date.parse(iso) - Date.now();
-  if (!Number.isFinite(diff) || diff <= 0) return 'wkrótce';
+  if (!Number.isFinite(diff) || diff <= 0) return t('quota.soon');
   const mins = Math.floor(diff / 60000);
   const days = Math.floor(mins / 1440);
   const hours = Math.floor((mins % 1440) / 60);
@@ -96,24 +109,24 @@ export function fmtCountdownShort(iso, remainingPct) {
   if (days > 0) parts.push(`${days}d`);
   if (hours > 0) parts.push(`${hours}h`);
   if (days === 0 && remMins > 0) parts.push(`${remMins}m`);
-  return `za ${parts.join(' ') || '<1m'}`;
+  return t('quota.inTime', { time: parts.join(' ') || '<1m' });
 }
 
 export function fmtCountdownFull(iso, remainingPct) {
   if (!iso) {
     if (remainingPct !== null && remainingPct !== undefined && remainingPct < 100) {
-      return 'Brak czasu resetu z serwera';
+      return t('quota.noServerReset');
     }
-    return 'Pełny limit (brak aktywnego okna)';
+    return t('quota.fullNoWindow');
   }
   const short = fmtCountdownShort(iso, remainingPct);
-  const ts = new Date(iso).toLocaleString('pl-PL', {
+  const ts = new Date(iso).toLocaleString(getLocaleTag(), {
     month: 'short',
     day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
   });
-  return `Reset ${short} (${ts})`;
+  return t('quota.resetFull', { short, ts });
 }
 
 export function gaugeColor(pct) {
@@ -134,25 +147,145 @@ export function quotaColor(remainingPct) {
 }
 
 export function localizeBucketName(b) {
-  if (!b) return 'Limit';
-  if (b.window === '5h') return 'Limit 5-godzinny (pozostało)';
-  if (b.window === 'weekly') return 'Limit tygodniowy (pozostało)';
-  const raw = String(b.displayName || 'Limit');
-  if (/five\s*hour/i.test(raw)) return 'Limit 5-godzinny (pozostało)';
-  if (/weekly/i.test(raw)) return 'Limit tygodniowy (pozostało)';
+  if (!b) return t('quota.bucketDefault');
+  if (b.window === '5h') return t('quota.bucket5h');
+  if (b.window === 'weekly') return t('quota.bucketWeekly');
+  const raw = String(b.displayName || t('quota.bucketDefault'));
+  if (/five\s*hour/i.test(raw)) return t('quota.bucket5h');
+  if (/weekly/i.test(raw)) return t('quota.bucketWeekly');
   return raw;
 }
 
 export function localizeGroupName(name) {
-  const raw = String(name || 'Modele');
-  if (/^gemini models$/i.test(raw)) return 'Modele Gemini';
-  if (/^claude and gpt models$/i.test(raw)) return 'Modele Claude i GPT';
+  const raw = String(name || t('quota.groupDefault'));
+  if (/^gemini models$/i.test(raw)) return t('quota.groupGemini');
+  if (/^claude and gpt models$/i.test(raw)) return t('quota.groupClaudeGpt');
   return raw;
 }
 
 export function localizeGroupDesc(desc) {
   const raw = String(desc || '');
-  return raw.replace(/^Models within this group:\s*/i, 'Modele w tej grupie: ');
+  return raw.replace(/^Models within this group:\s*/i, t('quota.modelsInGroup'));
+}
+
+const KNOWN_CATEGORY_KEYS = new Set([
+  'system',
+  'tools_def',
+  'checkpoint',
+  'tool_results',
+  'tools',
+  'assistant',
+  'thinking',
+  'user',
+  'other',
+]);
+
+/**
+ * Localizes a context breakdown category label using its key.
+ * @param {{ key?: string, label?: string }} cat
+ * @returns {string}
+ */
+export function localizeCategoryLabel(cat) {
+  if (!cat) return '';
+  const key = String(cat.key || '').trim();
+  const rawLabel = String(cat.label || '');
+  if (key === 'system') {
+    return /MCP/i.test(rawLabel) ? t('cat.systemEst') : t('cat.system');
+  }
+  if (KNOWN_CATEGORY_KEYS.has(key)) {
+    return t(`cat.${key}`);
+  }
+  return rawLabel;
+}
+
+function formatActivityKind(kind, target) {
+  switch (kind) {
+    case 'read':
+      return t('act.read', { target: target || '' });
+    case 'edit':
+      return t('act.edit', { target: target || '' });
+    case 'write':
+      return t('act.write', { target: target || '' });
+    case 'command':
+      return target ? t('act.command', { target }) : t('act.command_generic');
+    case 'command_generic':
+      return t('act.command_generic');
+    case 'send_report':
+      return t('act.send_report');
+    case 'search_web':
+      return t('act.search_web');
+    case 'browser':
+      return t('act.browser');
+    case 'tool':
+      return t('act.tool', { target: target || '' });
+    case 'analyzing':
+      return t('act.analyzing');
+    case 'stopped':
+      return t('act.stopped');
+    case 'sent_report':
+      return t('act.sent_report');
+    case 'finished':
+      return t('act.finished');
+    case 'text':
+      return String(target || '');
+    default:
+      return String(target || '');
+  }
+}
+
+function mapLegacyActivityString(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if (s === 'Analizuje interfejs w przeglądarce') return t('act.browser');
+  if (s === 'Wysłał raport do koordynatora ✓') return t('act.sent_report');
+  if (s === 'Wysyła raport do koordynatora') return t('act.send_report');
+  if (s === 'Przeszukuje sieć') return t('act.search_web');
+  if (s === 'Uruchamia polecenie') return t('act.command_generic');
+  if (s === 'Zakończył zadanie ✓') return t('act.finished');
+  if (s === 'Zatrzymany') return t('act.stopped');
+  if (s === 'Analizuje zadanie…') return t('act.analyzing');
+  if (s.startsWith('Ostatnio: ')) {
+    const inner = s.slice('Ostatnio: '.length).trim();
+    return t('act.last', { text: mapLegacyActivityString(inner) });
+  }
+  if (s.startsWith('Czyta ')) return t('act.read', { target: s.slice('Czyta '.length) });
+  if (s.startsWith('Edytuje ')) return t('act.edit', { target: s.slice('Edytuje '.length) });
+  if (s.startsWith('Zapisuje ')) return t('act.write', { target: s.slice('Zapisuje '.length) });
+  if (s.startsWith('Komenda: ')) return t('act.command', { target: s.slice('Komenda: '.length) });
+  if (s.startsWith('Narzędzie: ')) return t('act.tool', { target: s.slice('Narzędzie: '.length) });
+  return s;
+}
+
+/**
+ * Formats a subagent's current activity using structured activityMeta when available,
+ * with fallback mapping for older cached Polish strings.
+ * @param {object} subagent
+ * @returns {string}
+ */
+export function formatSubagentActivity(subagent) {
+  if (!subagent) return '';
+  const meta = subagent.activityMeta;
+  if (meta && typeof meta === 'object' && meta.kind) {
+    if (meta.kind === 'text') return String(meta.target ?? '');
+    if (meta.kind === 'last') {
+      return t('act.last', { text: formatActivityKind(meta.subKind, meta.target) });
+    }
+    return formatActivityKind(meta.kind, meta.target);
+  }
+  return mapLegacyActivityString(subagent.currentActivity);
+}
+
+/**
+ * Localizes auto-generated default conversation titles like "Rozmowa abcd1234" in EN mode.
+ * @param {string} title
+ * @returns {string}
+ */
+export function localizeConvTitle(title) {
+  const raw = String(title ?? '');
+  if (getLang() === 'en') {
+    return raw.replace(/^Rozmowa ([0-9a-f]{8})$/i, 'Chat $1');
+  }
+  return raw;
 }
 
 export function pickRelevantQuotaGroup(groups, modelName) {
@@ -175,7 +308,7 @@ export function pickRelevantQuotaGroup(groups, modelName) {
 }
 
 /**
- * Plain-Polish context health summary (strictly zero technical jargon).
+ * Plain-language context health summary (strictly zero technical jargon).
  * @param {object} ctx - conversation.context object
  * @returns {{ badge: string, headline: string, advice: string, pagesLabel: string, tone: 'ok'|'info'|'warn'|'danger' }}
  */
@@ -184,17 +317,23 @@ export function humanContextCopy(ctx) {
   const used = Number(safe.used) || 0;
   const pct = Number(safe.pct) || 0;
   const pages = Math.max(1, Math.round(used / 550));
-  const pagesLabel = used <= 0 ? 'Nowa rozmowa' : `≈ ${pages} ${pl(pages, 'strona', 'strony', 'stron')} tekstu`;
+  const pagesLabel =
+    used <= 0
+      ? t('ctx.newChat')
+      : t('ctx.pages', {
+          n: pages,
+          unit: plEn(pages, 'strona', 'strony', 'stron', 'page', 'pages'),
+        });
 
   if (safe.compactedPending) {
     const before =
       safe.preCompactPct !== null && safe.preCompactPct !== undefined && Number.isFinite(Number(safe.preCompactPct))
-        ? ` (wcześniej ${Math.round(Number(safe.preCompactPct))}%)`
+        ? t('ctx.before', { pct: Math.round(Number(safe.preCompactPct)) })
         : '';
     return {
-      badge: 'Odświeżona',
-      headline: 'Pamięć właśnie odświeżona',
-      advice: `Starsza część rozmowy została zwięźle streszczona${before}, więc możecie spokojnie kontynuować wątek.`,
+      badge: t('ctx.refreshed.badge'),
+      headline: t('ctx.refreshed.head'),
+      advice: t('ctx.refreshed.advice', { before }),
       pagesLabel,
       tone: 'info',
     };
@@ -202,9 +341,9 @@ export function humanContextCopy(ctx) {
 
   if (pct >= 85) {
     return {
-      badge: 'Prawie pełna',
-      headline: 'Rozmowa jest już bardzo długa',
-      advice: 'Aby asystent nadal odpowiadał trafnie i szybko, najlepiej dokończyć temat i otworzyć nową rozmowę.',
+      badge: t('ctx.almostFull.badge'),
+      headline: t('ctx.almostFull.head'),
+      advice: t('ctx.almostFull.advice'),
       pagesLabel,
       tone: 'danger',
     };
@@ -212,9 +351,9 @@ export function humanContextCopy(ctx) {
 
   if (pct >= 72) {
     return {
-      badge: 'Zapełnia się',
-      headline: 'W pamięci robi się coraz ciaśniej',
-      advice: 'Wszystko działa dobrze, ale przy kolejnym dużym zadaniu warto rozważyć nową rozmowę.',
+      badge: t('ctx.filling.badge'),
+      headline: t('ctx.filling.head'),
+      advice: t('ctx.filling.advice'),
       pagesLabel,
       tone: 'warn',
     };
@@ -222,25 +361,25 @@ export function humanContextCopy(ctx) {
 
   if (pct >= 40) {
     return {
-      badge: 'W normie',
-      headline: 'Swobodna przestrzeń do pracy',
-      advice: 'Asystent dobrze pamięta przebieg rozmowy i ma jeszcze sporo miejsca na nowe pytania.',
+      badge: t('ctx.normal.badge'),
+      headline: t('ctx.normal.head'),
+      advice: t('ctx.normal.advice'),
       pagesLabel,
       tone: 'info',
     };
   }
 
   return {
-    badge: 'Dużo miejsca',
-    headline: 'Świeża i lekka rozmowa',
-    advice: 'Możesz śmiało zadawać kolejne pytania i dodawać materiały bez obaw o utratę wątku.',
+    badge: t('ctx.plenty.badge'),
+    headline: t('ctx.plenty.head'),
+    advice: t('ctx.plenty.advice'),
     pagesLabel,
     tone: 'ok',
   };
 }
 
 /**
- * Plain-Polish responsiveness description (strictly zero technical jargon).
+ * Plain-language responsiveness description (strictly zero technical jargon).
  * @param {object} speed - conversation.speed object
  * @returns {{ label: string, detail: string, tone: 'ok'|'info'|'warn' }}
  */
@@ -251,84 +390,87 @@ export function humanSpeedCopy(speed) {
   const startNote =
     ttft !== null && ttft !== undefined && Number.isFinite(Number(ttft))
       ? Number(ttft) < 1.5
-        ? ' Zaczyna odpowiadać niemal od razu.'
-        : ` Pierwsze słowa pojawiają się po ok. ${Math.max(1, Math.round(Number(ttft)))} s.`
+        ? t('speed.startFast')
+        : t('speed.startSec', { sec: Math.max(1, Math.round(Number(ttft))) })
       : '';
 
   if (!Number.isFinite(tps) || tps <= 0) {
     return {
-      label: 'Czeka na start',
-      detail: 'Wyślij wiadomość, aby zobaczyć tempo odpowiedzi.',
+      label: t('speed.waiting.label'),
+      detail: t('speed.waiting.detail'),
       tone: 'info',
     };
   }
 
   if (tps >= 60) {
     return {
-      label: 'Błyskawiczny',
-      detail: `Tekst pojawia się wyjątkowo płynnie.${startNote}`,
+      label: t('speed.blazing.label'),
+      detail: t('speed.blazing.detail', { start: startNote }),
       tone: 'ok',
     };
   }
 
   if (tps >= 28) {
     return {
-      label: 'Szybki',
-      detail: `Wygodne, sprawne tempo odpowiadania.${startNote}`,
+      label: t('speed.fast.label'),
+      detail: t('speed.fast.detail', { start: startNote }),
       tone: 'ok',
     };
   }
 
   if (tps >= 12) {
     return {
-      label: 'Spokojny',
-      detail: `Stabilne tempo — asystent starannie układa odpowiedź.${startNote}`,
+      label: t('speed.steady.label'),
+      detail: t('speed.steady.detail', { start: startNote }),
       tone: 'info',
     };
   }
 
   return {
-    label: 'Głębokie myślenie',
-    detail: `Chwila namysłu przy bardziej złożonym zadaniu.${startNote}`,
+    label: t('speed.deep.label'),
+    detail: t('speed.deep.detail', { start: startNote }),
     tone: 'warn',
   };
 }
 
 /**
- * Plain-Polish quota status sentence.
+ * Plain-language quota status sentence.
  * @param {number|null|undefined} remainingPct
  * @param {string|null|undefined} resetTime
  * @returns {string}
  */
 export function humanQuotaCopy(remainingPct, resetTime) {
   if (remainingPct === null || remainingPct === undefined || !Number.isFinite(Number(remainingPct))) {
-    return 'Brak danych o limicie.';
+    return t('quota.noData');
   }
   const pct = Math.max(0, Math.min(100, Math.round(Number(remainingPct))));
   const when = resetTime ? fmtCountdownShort(resetTime, pct) : '';
-  const resetSuffix = when && when !== 'pełny' && when !== 'aktywne okno' ? ` — odnowi się ${when}` : '';
+  const resetSuffix =
+    when && when !== t('quota.fullWord') && when !== t('quota.activeWindow')
+      ? t('quota.renewsSuffix', { when })
+      : '';
 
-  if (pct >= 99) return 'Pełny zapas';
-  if (pct >= 65) return `Duży zapas (${pct}% wolne)${resetSuffix}`;
-  if (pct >= 40) return `Została ok. połowa (${pct}%)${resetSuffix}`;
-  if (pct > 20) return `Mniej niż połowa (${pct}%)${resetSuffix}`;
-  if (pct > 0) return `Prawie wyczerpany (${pct}%)${resetSuffix}`;
-  return `Limit chwilowo wyczerpany${resetSuffix}`;
+  if (pct >= 99) return t('quota.full');
+  if (pct >= 65) return t('quota.high', { pct, suffix: resetSuffix });
+  if (pct >= 40) return t('quota.half', { pct, suffix: resetSuffix });
+  if (pct > 20) return t('quota.low', { pct, suffix: resetSuffix });
+  if (pct > 0) return t('quota.critical', { pct, suffix: resetSuffix });
+  return t('quota.exhausted', { suffix: resetSuffix });
 }
 
 /**
- * Plain-Polish live agent status badge metadata.
+ * Plain-language live agent status badge metadata.
  * @param {string} status - 'running' | 'idle' | 'killed' | 'done'
  * @returns {{ label: string, tone: 'live'|'done'|'idle' }}
  */
 export function humanStatusCopy(status) {
-  if (status === 'running') return { label: 'Pracuje teraz…', tone: 'live' };
-  if (status === 'killed' || status === 'done') return { label: 'Zakończył ✓', tone: 'done' };
-  return { label: 'Gotowy', tone: 'idle' };
+  if (status === 'running') return { label: t('status.working'), tone: 'live' };
+  if (status === 'killed' || status === 'done') return { label: t('status.done'), tone: 'done' };
+  return { label: t('status.ready'), tone: 'idle' };
 }
 
 /**
- * Display metadata (Polish label, color variable, inline 13x13 SVG icon) for subagent types.
+ * Display metadata (localized label, color variable, inline 13x13 SVG icon) for subagent types.
  * @param {string} agentType
  * @returns {{ key: string, label: string, shortLabel: string, color: string, iconSvg: string }}
  */
@@ -339,7 +481,7 @@ export function agentTypeMeta(agentType) {
   if (key === 'research') {
     return {
       key: 'research',
-      label: 'Audyt / Research',
+      label: t('agentType.research'),
       shortLabel: 'Research',
       color: 'var(--info)',
       iconSvg:
@@ -350,7 +492,7 @@ export function agentTypeMeta(agentType) {
   if (key === 'browser') {
     return {
       key: 'browser',
-      label: 'Przeglądarka',
+      label: t('agentType.browser'),
       shortLabel: 'Browser',
       color: 'var(--violet)',
       iconSvg:
@@ -361,7 +503,7 @@ export function agentTypeMeta(agentType) {
   if (key === 'self') {
     return {
       key: 'self',
-      label: 'Agent',
+      label: t('agentType.self'),
       shortLabel: 'Agent',
       color: 'var(--ok)',
       iconSvg:
@@ -371,7 +513,7 @@ export function agentTypeMeta(agentType) {
 
   return {
     key: key || 'default',
-    label: 'Wykonawca',
+    label: t('agentType.default'),
     shortLabel: raw || 'Agent',
     color: 'var(--brand-accent)',
     iconSvg:
@@ -393,42 +535,56 @@ export function buildSessionMarkdownReport(conv) {
   const tree = c.agentTree || {};
   const subs = Array.isArray(tree.subagents) ? tree.subagents : [];
 
-  const title = c.title || 'Bez tytułu';
+  const title = c.title ? localizeConvTitle(c.title) : t('picker.untitled');
   const ctxPct = Number.isFinite(Number(ctx.pct)) ? `${Number(ctx.pct).toFixed(1)}%` : '—';
   const compactPart = Number(ctx.compactionCount) > 0 ? ` (${ctx.compactionCount}× compact)` : '';
 
   const lines = [
-    `# Raport telemetrii: ${title}`,
+    t('md.title', { title }),
     '',
-    `- **ID sesji:** \`${c.id || '—'}\``,
-    `- **Model:** ${c.model || '—'}`,
-    `- **Status:** ${c.status || 'idle'} · **Czas trwania:** ${fmtDuration(c.durationSec)}`,
-    `- **Tury:** ${c.turns ?? 0}`,
-    `- **Kontekst:** ${fmtNum(ctx.used)} / ${fmtNum(ctx.max)} (${ctxPct})${compactPart}`,
-    `- **Prędkość:** ostatnia ${fmtTps(spd.lastTps)} · śr. ${fmtTps(spd.avgTps)} · TTFT ostatni ${fmtSec(spd.lastTtftSec)} · śr. ${fmtSec(spd.avgTtftSec)}`,
-    `- **Tokeny łącznie:** ${fmtNum(tok.total)} (wejście: ${fmtNum(tok.inputUncached)}, cache: ${fmtNum(tok.cacheRead)}, thinking: ${fmtNum(tok.thinking)}, odpowiedź: ${fmtNum(tok.response)})`,
-    `- **Prompt Cache:** ${cache.sessionRatePct ?? 0}% hit (ostatnia tura: ${cache.lastRatePct ?? 0}%) · oszczędność ${fmtUsd(cache.savingsUsd)}`,
-    `- **Koszt API (ekw.):** ${fmtUsd(c.costUsd)}`,
+    `- **${t('md.sessionId')}:** \`${c.id || '—'}\``,
+    `- **${t('md.model')}:** ${c.model || '—'}`,
+    `- **${t('md.status')}:** ${c.status || 'idle'} · **${t('md.duration')}:** ${fmtDuration(c.durationSec)}`,
+    `- **${t('md.turns')}:** ${c.turns ?? 0}`,
+    `- **${t('md.context')}:** ${fmtNum(ctx.used)} / ${fmtNum(ctx.max)} (${ctxPct})${compactPart}`,
+    `- **${t('md.speed')}:** ${t('md.speedVal', {
+      last: fmtTps(spd.lastTps),
+      avg: fmtTps(spd.avgTps),
+      ttftLast: fmtSec(spd.lastTtftSec),
+      ttftAvg: fmtSec(spd.avgTtftSec),
+    })}`,
+    `- **${t('md.totalTokens')}:** ${fmtNum(tok.total)} (${t('md.tokensBreakdown', {
+      inp: fmtNum(tok.inputUncached),
+      cache: fmtNum(tok.cacheRead),
+      think: fmtNum(tok.thinking),
+      resp: fmtNum(tok.response),
+    })})`,
+    `- **${t('md.promptCache')}:** ${t('md.cacheVal', {
+      sess: cache.sessionRatePct ?? 0,
+      last: cache.lastRatePct ?? 0,
+      sav: fmtUsd(cache.savingsUsd),
+    })}`,
+    `- **${t('md.apiCost')}:** ${fmtUsd(c.costUsd)}`,
   ];
 
   if (subs.length > 0) {
     lines.push(
       '',
-      `## Subagenci (${subs.length})`,
+      t('md.subagentsHead', { n: subs.length }),
       '',
-      `- **Łącznie z subagentami:** ${fmtNum(tree.totalTokensWithSubagents)} tok · ${fmtUsd(tree.totalCostWithSubagents)}`,
+      `- **${t('md.totalWithSubs')}:** ${fmtNum(tree.totalTokensWithSubagents)} tok · ${fmtUsd(tree.totalCostWithSubagents)}`,
       '',
-      '| Agent | Model | Status | Tury | Tokeny (udział) | Cache | Koszt (udział) | Czas |',
+      t('md.tableHead'),
       '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |',
     );
     for (const s of subs) {
-      const safeTitle = String(s.title || 'Subagent').replace(/\|/g, '/');
+      const safeTitle = String(s.title ? localizeConvTitle(s.title) : t('agents.subFallback')).replace(/\|/g, '/');
       lines.push(
         `| ${safeTitle} | ${s.model || '—'} | ${s.status || 'idle'} | ${s.turns ?? 0} | ${fmtNum(s.totalTokens)} (${s.tokenSharePct ?? 0}%) | ${s.cacheRatePct ?? 0}% | ${fmtUsd(s.costUsd)} (${s.costSharePct ?? 0}%) | ${fmtDuration(s.durationSec)} |`,
       );
     }
   }
 
-  lines.push('', `_Wygenerowano przez Internal DevTools v2.0 · ${new Date().toLocaleString('pl-PL')}_`);
+  lines.push('', t('md.footer', { ts: new Date().toLocaleString(getLocaleTag()) }));
   return lines.join('\n');
 }

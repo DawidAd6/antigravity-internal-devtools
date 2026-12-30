@@ -21,6 +21,8 @@ Internal DevTools runs as a lightweight native Antigravity UI sidecar (`AUX_PANE
   - Frosted glass tooltips (`backdrop-filter: blur(12px)`) with auto-matched accent dots, aligned 2-column `Key → Value` grids, viewport edge clamping with directional arrows, and WCAG 1.4.13 `Esc` dismissal.
 - **Live 5-Hour & Weekly Quota Gauges**
   - Direct local RPC polling with `forceRefresh` support, countdown timers, and circular donut gauges across model groups.
+- **Auto-Detected Live Localization (`EN` / `PL`)**
+  - Automatically detects your system/Electron locale via `navigator.language` (`pl*` → Polish, everything else → English) and provides a 1-click header toggle (`EN` / `PL`, shortcut `L`) that translates 100% of the UI, subagent live steps, tooltips, and Markdown reports instantly with zero reloads.
 - **100% Local & Privacy-First**
   - Zero npm dependencies, zero telemetry, zero outbound network calls. Talks exclusively to Antigravity's local Language Server and reads your local `~/.gemini/antigravity/brain` transcripts.
 
@@ -85,6 +87,7 @@ chmod +x ./install-mac.sh && ./install-mac.sh
 | :--- | :--- |
 | `1` – `4` | Switch tabs (`Context` / `Agents` / `Analytics` / `Quota`) |
 | `M` | Toggle **Basic** ↔ **Pro** mode |
+| `L` | Switch interface language (**EN** ↔ **PL**) |
 | `R` | Force refresh live data & quota |
 | `↑` / `↓` / `Enter` / `Esc` | Navigate and close the Conversation Picker |
 | `Esc` | Dismiss active hovercard tooltip |
@@ -105,7 +108,8 @@ sidecars/telemetry-hud/
 ├── build-bundle.mjs      # Zero-dependency bundler -> app.js
 ├── app.js                # Generated classic webview bundle
 └── ui/
-    ├── formatters.mjs    # Numeric/duration formatters, Polish copy, Markdown report generator
+    ├── i18n.mjs          # Auto-detected EN/PL dictionaries & pluralization
+    ├── formatters.mjs    # Numeric/duration formatters, localized copy, Markdown report generator
     ├── charts.mjs        # Arc Gauge, Donut, 10x10 Waffle, Smooth Spline, Stacked Bars, Gantt & Circuit Topology
     ├── conv-picker.mjs   # Searchable Popover Conversation Picker
     ├── tooltip.mjs       # Structured Glass Hovercard Tooltip

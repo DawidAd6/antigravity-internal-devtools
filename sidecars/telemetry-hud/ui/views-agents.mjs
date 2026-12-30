@@ -1,5 +1,10 @@
-// Dedicated Subagents Panel view renderer (Basic & Pro) for Internal DevTools v2.1.
+// Dedicated Subagents Panel view renderer (Basic & Pro) for Internal DevTools v2.3.
 // Zero-dependency ES module returning escaped HTML strings; event binding lives in controller.mjs.
+
+import {
+  plEn,
+  t,
+} from './i18n.mjs';
 
 import {
   agentTypeMeta,
@@ -8,8 +13,9 @@ import {
   fmtNum,
   fmtTps,
   fmtUsd,
+  formatSubagentActivity,
   humanStatusCopy,
-  pl,
+  localizeConvTitle,
 } from './formatters.mjs';
 
 import {
@@ -89,28 +95,28 @@ function renderSummaryHero({ subagents, tree, isPro, activeFilter, activeCount }
   const liveTone = activeCount > 0 ? 'live' : 'done';
   const liveDot = activeCount > 0 ? '<span class="live-dot-sm" aria-hidden="true"></span>' : '';
   const liveText = activeCount > 0
-    ? `${activeCount} pracuje na żywo`
-    : 'Wszyscy gotowi ✓';
+    ? t('agents.liveCount', { n: activeCount })
+    : t('agents.allReady');
 
-  const title = isPro ? 'Panel podagentów' : 'Zespół pomocników';
-  const totalLabel = isPro ? 'Podagenci' : 'Pomocnicy';
-  const totalSub = `${waveCount} ${pl(waveCount, 'fala', 'fale', 'fal')}`;
-  const activeLabel = 'Aktywni teraz';
-  const activeSub = activeCount > 0 ? 'praca równoległa' : 'wszystko zakończone';
+  const title = isPro ? t('agents.panelPro') : t('agents.panelBasic');
+  const totalLabel = isPro ? t('agents.subsLabel') : t('agents.helpersLabel');
+  const totalSub = `${waveCount} ${plEn(waveCount, 'fala', 'fale', 'fal', 'wave', 'waves')}`;
+  const activeLabel = t('agents.activeNow');
+  const activeSub = activeCount > 0 ? t('agents.parallelWork') : t('agents.allFinished');
 
   const thirdStat = isPro
     ? `
-      <div class="agents-summary-stat hover-pt" data-tip="${esc(`Łączne zużycie wszystkich podagentów\nTokeny: ${fmtNum(subTokensSum)} (${subTokenShare}% całości)\nKoszt API: ${fmtUsd(subCostSum)} (${subCostShare}% całości)`)}">
-        <span>Zużycie zespołu</span>
+      <div class="agents-summary-stat hover-pt" data-tip="${esc(t('agents.teamUsageTip', { tok: fmtNum(subTokensSum), tokShare: subTokenShare, cost: fmtUsd(subCostSum), costShare: subCostShare }))}">
+        <span>${esc(t('agents.teamUsage'))}</span>
         <strong class="mono">${esc(fmtNum(subTokensSum))}</strong>
         <small>${esc(fmtUsd(subCostSum))} · ${subTokenShare}%</small>
       </div>
     `
     : `
-      <div class="agents-summary-stat hover-pt" data-tip="${esc(`Orientacyjna wartość pracy wykonanej przez pomocników w tej rozmowie.\nUdział w całym zadaniu: ${subCostShare || subTokenShare}%`)}">
-        <span>Szac. wartość</span>
+      <div class="agents-summary-stat hover-pt" data-tip="${esc(t('agents.estValueTip', { share: subCostShare || subTokenShare }))}">
+        <span>${esc(t('agents.estValueShort'))}</span>
         <strong>${esc(fmtUsd(subCostSum))}</strong>
-        <small>Udział: ${subCostShare || subTokenShare}%</small>
+        <small>${esc(t('agents.shareInline', { pct: subCostShare || subTokenShare }))}</small>
       </div>
     `;
 
@@ -140,10 +146,10 @@ function renderSummaryHero({ subagents, tree, isPro, activeFilter, activeCount }
       </div>
 
       <div class="filter-bar">
-        <div class="seg-group" id="agentFilterGroup" role="group" aria-label="Filtr listy agentów">
-          <button type="button" class="seg${fLatest ? ' active' : ''}" data-agent-filter="latest" aria-pressed="${fLatest}">Ostatnia fala</button>
-          <button type="button" class="seg${fActive ? ' active' : ''}" data-agent-filter="active" aria-pressed="${fActive}">Aktywni (${activeCount})</button>
-          <button type="button" class="seg${fAll ? ' active' : ''}" data-agent-filter="all" aria-pressed="${fAll}">Wszyscy (${subagents.length})</button>
+        <div class="seg-group" id="agentFilterGroup" role="group" aria-label="${esc(t('agents.filterAria'))}">
+          <button type="button" class="seg${fLatest ? ' active' : ''}" data-agent-filter="latest" aria-pressed="${fLatest}">${esc(t('agents.filterLatest'))}</button>
+          <button type="button" class="seg${fActive ? ' active' : ''}" data-agent-filter="active" aria-pressed="${fActive}">${esc(t('agents.filterActive', { n: activeCount }))}</button>
+          <button type="button" class="seg${fAll ? ' active' : ''}" data-agent-filter="all" aria-pressed="${fAll}">${esc(t('agents.filterAll', { n: subagents.length }))}</button>
         </div>
       </div>
     </section>
@@ -158,7 +164,7 @@ function renderSubagentCard(s, { isPro, newSet, doneSet }) {
   if (newSet.has(s.id)) classes.push('is-new');
   if (doneSet.has(s.id)) classes.push('is-just-done');
 
-  const roleTitle = s.title || (isPro ? 'Podagent' : 'Pomocnik');
+  const roleTitle = localizeConvTitle(s.title) || (isPro ? t('agents.subFallback') : t('agents.helperFallback'));
   const sharePct = isPro
     ? clampPct(s.tokenSharePct ?? s.costSharePct ?? 0)
     : clampPct(s.costSharePct || s.tokenSharePct || 0);
@@ -175,7 +181,8 @@ function renderSubagentCard(s, { isPro, newSet, doneSet }) {
     ? `<div class="agent-task hover-pt" data-tip="${esc(s.taskSummary)}">${esc(s.taskSummary)}</div>`
     : '';
 
-  const activityText = s.currentActivity || (status === 'running' ? 'Pracuje nad zadaniem…' : 'Gotowy do dalszej pracy');
+  const formattedActivity = formatSubagentActivity(s);
+  const activityText = formattedActivity || (status === 'running' ? t('agents.workingTask') : t('agents.readyForMore'));
   const activityDot = status === 'running'
     ? '<span class="live-dot-sm" aria-hidden="true"></span>'
     : `<span class="live-dot-sm" style="background:${dotColor};animation:none;" aria-hidden="true"></span>`;
@@ -194,38 +201,38 @@ function renderSubagentCard(s, { isPro, newSet, doneSet }) {
     const tools = Math.max(0, Number(s.toolCallsCount) || 0);
     metricsHtml = `
       <span class="agent-metric-chip">${esc(s.model || '—')}</span>
-      <span class="agent-metric-chip mono">${turns} ${esc(pl(turns, 'tura', 'tury', 'tur'))} · ${tools} narz.</span>
+      <span class="agent-metric-chip mono">${turns} ${esc(plEn(turns, 'tura', 'tury', 'tur', 'turn', 'turns'))} · ${tools} ${esc(t('agents.toolsShort'))}</span>
       <span class="agent-metric-chip mono">${esc(fmtNum(s.totalTokens))} (${Math.round(clampPct(s.tokenSharePct))}%)</span>
       <span class="agent-metric-chip mono t-ok">Cache ${Math.round(clampPct(s.cacheRatePct))}%</span>
       <span class="agent-metric-chip mono">${esc(fmtUsd(s.costUsd))}</span>
     `;
     cardTip = [
       roleTitle,
-      `Typ: ${meta.label} · Model: ${s.model || '—'}`,
-      `Status: ${status === 'running' ? 'LIVE' : status === 'killed' ? 'STOP' : 'DONE'} · Czas: ${fmtDuration(s.durationSec)}`,
-      `Tury: ${turns} · Narzędzia: ${tools}`,
-      `Tokeny: ${fmtNum(s.totalTokens)} (${s.tokenSharePct ?? 0}%) · Cache: ${s.cacheRatePct ?? 0}%`,
-      `TPS: ${fmtTps(s.avgTps)} · Koszt: ${fmtUsd(s.costUsd)} (${s.costSharePct ?? 0}%)`,
-      s.taskSummary ? `Zadanie: ${s.taskSummary}` : '',
-      'Kliknij, aby otworzyć szczegóły sesji',
+      `${t('chart.type')}: ${meta.label} · ${t('chart.model')}: ${s.model || '—'}`,
+      `${t('chart.status')}: ${status === 'running' ? 'LIVE' : status === 'killed' ? 'STOP' : 'DONE'} · ${t('chart.duration')}: ${fmtDuration(s.durationSec)}`,
+      `${t('pro.turns')}: ${turns} · ${t('agents.toolsFull')}: ${tools}`,
+      `${t('chart.tokens')}: ${fmtNum(s.totalTokens)} (${s.tokenSharePct ?? 0}%) · ${t('chart.cache')}: ${s.cacheRatePct ?? 0}%`,
+      `TPS: ${fmtTps(s.avgTps)} · ${t('chart.cost')}: ${fmtUsd(s.costUsd)} (${s.costSharePct ?? 0}%)`,
+      s.taskSummary ? `${t('agents.task')}: ${s.taskSummary}` : '',
+      t('agents.clickOpenSession'),
     ].filter(Boolean).join('\n');
   } else {
     metricsHtml = `
-      <span class="agent-metric-chip">Czas: ${esc(fmtDuration(s.durationSec))}</span>
-      <span class="agent-metric-chip">Udział: ${Math.round(sharePct)}%</span>
-      <span class="agent-metric-chip" style="margin-left:auto;color:var(--brand-accent);border-color:color-mix(in srgb, var(--brand-accent) 30%, transparent);">Podgląd →</span>
+      <span class="agent-metric-chip">${esc(t('chart.duration'))}: ${esc(fmtDuration(s.durationSec))}</span>
+      <span class="agent-metric-chip">${esc(t('agents.shareInline', { pct: Math.round(sharePct) }))}</span>
+      <span class="agent-metric-chip" style="margin-left:auto;color:var(--brand-accent);border-color:color-mix(in srgb, var(--brand-accent) 30%, transparent);">${esc(t('agents.previewLink'))}</span>
     `;
     cardTip = [
       roleTitle,
-      `Status: ${humanStatusCopy(status).label}`,
-      `Czas pracy: ${fmtDuration(s.durationSec)} · Udział: ${Math.round(sharePct)}%`,
-      s.currentActivity ? `Ostatni krok: ${s.currentActivity}` : '',
-      'Kliknij, aby zajrzeć do szczegółów pracy',
+      `${t('chart.status')}: ${humanStatusCopy(status).label}`,
+      `${t('chart.workTime')}: ${fmtDuration(s.durationSec)} · ${t('agents.shareInline', { pct: Math.round(sharePct) })}`,
+      formattedActivity ? `${t('agents.lastStep')}: ${formattedActivity}` : '',
+      t('agents.clickInspectWork'),
     ].filter(Boolean).join('\n');
   }
 
   return `
-    <div class="${classes.join(' ')}" data-open-conv="${esc(s.id)}" data-tip="${esc(cardTip)}" role="button" tabindex="0">
+    <div class="${classes.join(' ')}" data-open-conv="${esc(s.id)}" data-tip="${esc(cardTip)}" data-tip-color="${esc(meta.color)}" role="button" tabindex="0">
       <div class="agent-card-head">
         <span class="agent-type-badge" style="${badgeStyle}" title="${esc(meta.label)}">
           ${meta.iconSvg}
@@ -252,16 +259,16 @@ function renderComparisonTable(displayed) {
   if (displayed.length < 2) return '';
 
   const rows = displayed.map((s) => {
-    const roleTitle = s.title || 'Podagent';
+    const roleTitle = localizeConvTitle(s.title) || t('agents.subFallback');
     const dot = s.status === 'running'
-      ? '<span class="live-dot-sm" aria-label="Pracuje"></span> '
+      ? `<span class="live-dot-sm" aria-label="${esc(t('agents.workingAria'))}"></span> `
       : '';
     const tip = [
       roleTitle,
-      `Model: ${s.model || '—'}`,
-      `Status: ${s.status === 'running' ? 'LIVE' : s.status === 'killed' ? 'STOP' : 'IDLE'} · Czas: ${fmtDuration(s.durationSec)}`,
+      `${t('chart.model')}: ${s.model || '—'}`,
+      `${t('chart.status')}: ${s.status === 'running' ? 'LIVE' : s.status === 'killed' ? 'STOP' : 'IDLE'} · ${t('chart.duration')}: ${fmtDuration(s.durationSec)}`,
       `Input: ${fmtNum(s.inputUncached)} · Cache: ${fmtNum(s.cacheRead)} · Out: ${fmtNum(s.output)}`,
-      `Oszczędność cache: ${fmtUsd(s.cacheSavingsUsd)}`,
+      `${t('agents.cacheSavings')}: ${fmtUsd(s.cacheSavingsUsd)}`,
     ].join('\n');
 
     return `
@@ -281,21 +288,21 @@ function renderComparisonTable(displayed) {
   return `
     <section class="card">
       <div class="card-head">
-        <span class="card-label">Porównanie podagentów</span>
-        <span class="card-meta">${displayed.length} ${esc(pl(displayed.length, 'wpis', 'wpisy', 'wpisów'))} · kliknij wiersz</span>
+        <span class="card-label">${esc(t('agents.compareTitle'))}</span>
+        <span class="card-meta">${displayed.length} ${esc(plEn(displayed.length, 'wpis', 'wpisy', 'wpisów', 'entry', 'entries'))} · ${esc(t('agents.clickRow'))}</span>
       </div>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>Rola</th>
-              <th>Model</th>
-              <th class="num">Tury</th>
-              <th class="num">Narz.</th>
-              <th class="num">Tokeny</th>
-              <th class="num">Cache</th>
+              <th>${esc(t('agents.thRole'))}</th>
+              <th>${esc(t('chart.model'))}</th>
+              <th class="num">${esc(t('pro.turns'))}</th>
+              <th class="num">${esc(t('agents.thTools'))}</th>
+              <th class="num">${esc(t('chart.tokens'))}</th>
+              <th class="num">${esc(t('chart.cache'))}</th>
               <th class="num">TPS</th>
-              <th class="num">Koszt</th>
+              <th class="num">${esc(t('chart.cost'))}</th>
             </tr>
           </thead>
           <tbody>${rows}</tbody>
@@ -318,7 +325,7 @@ export function renderAgentsView({ data, mode = 'basic', filter = 'latest', live
   if (!conv) {
     return `
       <section class="card">
-        <div class="empty-state">Wybierz rozmowę powyżej, aby zobaczyć aktywność ${isPro ? 'podagentów' : 'zespołu pomocników'}.</div>
+        <div class="empty-state">${esc(t(isPro ? 'agents.selectChatEmptyPro' : 'agents.selectChatEmptyBasic'))}</div>
       </section>
     `;
   }
@@ -330,13 +337,11 @@ export function renderAgentsView({ data, mode = 'basic', filter = 'latest', live
     return `
       <section class="card">
         <div class="card-head">
-          <span class="card-label">${isPro ? 'Panel podagentów' : 'Zespół pomocników'}</span>
-          <span class="status-pill idle">Brak aktywnych</span>
+          <span class="card-label">${esc(t(isPro ? 'agents.panelPro' : 'agents.panelBasic'))}</span>
+          <span class="status-pill idle">${esc(t('agents.noneActive'))}</span>
         </div>
         <div class="empty-state">
-          ${isPro
-            ? 'Ta sesja nie uruchomiła jeszcze żadnych podagentów. Gdy koordynator powoła pomocników, zobaczysz tutaj na żywo ich topologię, oś czasu (Gantt), narzędzia oraz koszty.'
-            : 'Gdy zadanie jest większe, główny asystent może poprosić o wsparcie pomocników — pojawią się tutaj na żywo z opisem swojej pracy.'}
+          ${esc(t(isPro ? 'agents.emptyPro' : 'agents.emptyBasic'))}
         </div>
       </section>
     `;
@@ -354,7 +359,7 @@ export function renderAgentsView({ data, mode = 'basic', filter = 'latest', live
 
   const rootNode = {
     id: conv.id,
-    title: isPro ? conv.title || 'Główny agent' : 'Główny asystent',
+    title: isPro ? (localizeConvTitle(conv.title) || t('chart.mainAgent')) : t('chart.mainAssistant'),
     model: conv.model,
     status: tree.rootStatus || conv.status || 'idle',
     durationSec: tree.rootDurationSec ?? conv.durationSec ?? null,
@@ -377,7 +382,7 @@ export function renderAgentsView({ data, mode = 'basic', filter = 'latest', live
     return `
       ${summaryHtml}
       <section class="card">
-        <div class="empty-state">Żaden agent nie pracuje w tej chwili — przełącz na Ostatnią falę lub Wszystkich.</div>
+        <div class="empty-state">${esc(t('agents.noneRunningNow'))}</div>
       </section>
     `;
   }
@@ -386,8 +391,8 @@ export function renderAgentsView({ data, mode = 'basic', filter = 'latest', live
     ? `
       <section class="card">
         <div class="card-head">
-          <span class="card-label">${isPro ? 'Topologia fali' : 'Jak podzielona jest praca'}</span>
-          <span class="card-meta">${topoList.length} ${esc(pl(topoList.length, isPro ? 'podagent' : 'pomocnik', isPro ? 'podagentów' : 'pomocników', isPro ? 'podagentów' : 'pomocników'))}</span>
+          <span class="card-label">${esc(t(isPro ? 'agents.waveTopology' : 'agents.howSplit'))}</span>
+          <span class="card-meta">${topoList.length} ${esc(isPro ? plEn(topoList.length, 'podagent', 'podagentów', 'podagentów', 'subagent', 'subagents') : plEn(topoList.length, 'pomocnik', 'pomocników', 'pomocników', 'helper', 'helpers'))}</span>
         </div>
         ${renderAgentTopology({
           root: rootNode,
@@ -405,8 +410,8 @@ export function renderAgentsView({ data, mode = 'basic', filter = 'latest', live
     ? `
       <section class="card">
         <div class="card-head">
-          <span class="card-label">Oś czasu wykonania (Gantt)</span>
-          <span class="card-meta">równoległe okna pracy</span>
+          <span class="card-label">${esc(t('agents.ganttTitle'))}</span>
+          <span class="card-meta">${esc(t('agents.ganttSub'))}</span>
         </div>
         ${renderAgentTimelineGantt(displayed)}
       </section>

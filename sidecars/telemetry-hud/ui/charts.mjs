@@ -1,6 +1,7 @@
-// Zero-dependency SVG/HTML data visualization renderers for Internal DevTools v2.0.
+// Zero-dependency SVG/HTML data visualization renderers for Internal DevTools v2.3.
 // All dynamic strings are escaped via esc(), and all tooltips use '\n' separators inside data-tip.
 
+import { getLocaleTag, plEn, t } from './i18n.mjs';
 import {
   agentTypeMeta,
   esc,
@@ -9,8 +10,10 @@ import {
   fmtSec,
   fmtTps,
   fmtUsd,
+  formatSubagentActivity,
   humanStatusCopy,
-  pl,
+  localizeCategoryLabel,
+  localizeConvTitle,
 } from './formatters.mjs';
 
 let _svgUid = 0;
@@ -256,7 +259,7 @@ export function renderContextDonut(categories, totalTokens) {
         </svg>
         <div class="donut-center">
           <strong class="mono">0</strong>
-          <span>tokenów</span>
+          <span>${esc(t('chart.tokensUnit'))}</span>
         </div>
       </div>
     `;
@@ -266,13 +269,14 @@ export function renderContextDonut(categories, totalTokens) {
   const segs = cats
     .map((c) => {
       const val = Number(c.tokens);
+      const label = localizeCategoryLabel(c);
       const frac = val / denom;
       const rawLen = frac * circ;
       const segLen = Math.max(cats.length > 1 ? 1.5 : 0, rawLen - gap);
       const offset = -accLen;
       accLen += rawLen;
       const pct = Math.round(frac * 1000) / 10;
-      const tip = `${c.label}\n${fmtNum(val)} tok · ${pct}%`;
+      const tip = `${label}\n${fmtNum(val)} tok · ${pct}%`;
       return `<circle class="hover-pt donut-seg" cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${esc(c.color || 'var(--brand-accent)')}" stroke-width="${strokeW}" stroke-dasharray="${segLen.toFixed(2)} ${circ.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}" transform="rotate(-90 ${cx} ${cy})" data-tip="${esc(tip)}" />`;
     })
     .join('');
@@ -280,11 +284,12 @@ export function renderContextDonut(categories, totalTokens) {
   const legend = cats
     .map((c) => {
       const val = Number(c.tokens);
+      const label = localizeCategoryLabel(c);
       const pct = Math.round((val / denom) * 1000) / 10;
       return `
-        <span class="legend-item hover-pt" data-tip-color="${esc(c.color || 'var(--brand-accent)')}" data-tip="${esc(`${c.label}\n${fmtNum(val)} tok · ${pct}%`)}">
+        <span class="legend-item hover-pt" data-tip-color="${esc(c.color || 'var(--brand-accent)')}" data-tip="${esc(`${label}\n${fmtNum(val)} tok · ${pct}%`)}">
           <span class="swatch" style="background:${esc(c.color || 'var(--brand-accent)')}"></span>
-          <span>${esc(c.label)}</span>
+          <span>${esc(label)}</span>
           <b class="mono">${pct}%</b>
         </span>
       `;
@@ -299,7 +304,7 @@ export function renderContextDonut(categories, totalTokens) {
       </svg>
       <div class="donut-center">
         <strong class="mono">${esc(fmtNum(denom))}</strong>
-        <span>tokenów</span>
+        <span>${esc(t('chart.tokensUnit'))}</span>
       </div>
     </div>
     <div class="legend">${legend}</div>
@@ -318,7 +323,8 @@ export function renderWaffleGrid(categories) {
 
   const cells = [];
   for (const cat of apportioned) {
-    const tip = `${cat.label}\n${fmtNum(cat.tokens)} tok · ${cat.pct}% (${cat.cells}/100)`;
+    const label = localizeCategoryLabel(cat);
+    const tip = `${label}\n${fmtNum(cat.tokens)} tok · ${cat.pct}% (${cat.cells}/100)`;
     for (let i = 0; i < cat.cells; i++) {
       cells.push(
         `<div class="grid-cell hover-pt" style="background:${esc(cat.color || 'var(--brand-accent)')}" data-tip="${esc(tip)}"></div>`,
@@ -330,19 +336,20 @@ export function renderWaffleGrid(categories) {
   }
 
   const legend = apportioned
-    .map(
-      (cat) => `
-      <span class="legend-item hover-pt" data-tip-color="${esc(cat.color || 'var(--brand-accent)')}" data-tip="${esc(`${cat.label}\n${fmtNum(cat.tokens)} tok · ${cat.pct}%`)}">
+    .map((cat) => {
+      const label = localizeCategoryLabel(cat);
+      return `
+      <span class="legend-item hover-pt" data-tip-color="${esc(cat.color || 'var(--brand-accent)')}" data-tip="${esc(`${label}\n${fmtNum(cat.tokens)} tok · ${cat.pct}%`)}">
         <span class="swatch" style="background:${esc(cat.color || 'var(--brand-accent)')}"></span>
-        <span>${esc(cat.label)}</span>
+        <span>${esc(label)}</span>
         <b class="mono">${cat.cells}%</b>
       </span>
-    `,
-    )
+    `;
+    })
     .join('');
 
   return `
-    <div class="grid-10x10" role="img" aria-label="Siatka 10x10 podziału kontekstu">${cells.slice(0, 100).join('')}</div>
+    <div class="grid-10x10" role="img" aria-label="${esc(t('chart.waffleAria'))}">${cells.slice(0, 100).join('')}</div>
     <div class="legend">${legend}</div>
   `;
 }
@@ -354,7 +361,7 @@ export function renderWaffleGrid(categories) {
 export function renderSmoothTrendChart(series) {
   const data = Array.isArray(series) ? series : [];
   if (!data.length) {
-    return '<div class="empty-state">Brak wystarczającej liczby tur do narysowania trendu.</div>';
+    return `<div class="empty-state">${esc(t('chart.noTrend'))}</div>`;
   }
 
   const W = 560;
@@ -497,12 +504,12 @@ export function renderSmoothTrendChart(series) {
       const tps = tpsVals[i];
       const y = tps !== null ? yTps(tps) : ctxVals[i] !== null ? yCtx(ctxVals[i]) : baseY;
       const tipLines = [
-        `Tura #${s?.turn ?? i + 1}${s?.compactedBefore ? ' · po /compact' : ''}`,
-        `Prędkość: ${tps !== null ? fmtTps(tps) : 'brak pomiaru'}`,
+        `${t('chart.turn', { n: s?.turn ?? i + 1 })}${s?.compactedBefore ? t('chart.afterCompact') : ''}`,
+        `${t('chart.speed')}: ${tps !== null ? fmtTps(tps) : t('chart.noMeasure')}`,
         `TTFT: ${fmtSec(s?.ttftSec)}`,
-        `Kontekst: ${fmtNum(s?.contextUsed)} tok`,
-        `Wyjście: ${fmtNum(s?.outputTokens)} tok`,
-        `Koszt: ${fmtUsd(s?.cost)}`,
+        `${t('chart.context')}: ${fmtNum(s?.contextUsed)} tok`,
+        `${t('chart.output')}: ${fmtNum(s?.outputTokens)} tok`,
+        `${t('chart.cost')}: ${fmtUsd(s?.cost)}`,
       ];
       const dot =
         tps !== null
@@ -536,9 +543,9 @@ export function renderSmoothTrendChart(series) {
       </svg>
     </div>
     <div class="legend">
-      <span class="legend-item"><span class="swatch" style="background:var(--info)"></span>Prędkość (tok/s)</span>
-      <span class="legend-item"><span class="swatch" style="background:var(--violet)"></span>Kontekst (tok)</span>
-      ${hasCompact ? '<span class="legend-item"><span class="swatch" style="background:var(--warn)"></span>Kompaktowanie (/compact)</span>' : ''}
+      <span class="legend-item"><span class="swatch" style="background:var(--info)"></span>${esc(t('chart.legendSpeed'))}</span>
+      <span class="legend-item"><span class="swatch" style="background:var(--violet)"></span>${esc(t('chart.legendContext'))}</span>
+      ${hasCompact ? `<span class="legend-item"><span class="swatch" style="background:var(--warn)"></span>${esc(t('chart.legendCompact'))}</span>` : ''}
     </div>
   `;
 }
@@ -551,7 +558,7 @@ export function renderSmoothTrendChart(series) {
 export function renderStackedBarChart(buckets, metric = 'tokens') {
   const list = Array.isArray(buckets) ? buckets : [];
   if (!list.length) {
-    return '<div class="empty-state">Brak danych w wybranym zakresie czasu.</div>';
+    return `<div class="empty-state">${esc(t('chart.noBuckets'))}</div>`;
   }
 
   const isCost = metric === 'cost';
@@ -603,7 +610,7 @@ export function renderStackedBarChart(buckets, metric = 'tokens') {
     const avg = sumCost / n;
     if (avg > 0) {
       const yAvg = yAt(avg);
-      const avgText = `śr. ${fmtUsd(avg)}`;
+      const avgText = t('chart.avgPrefix', { val: fmtUsd(avg) });
       const pillW = Math.max(46, avgText.length * 5.6 + 10);
       const pillH = 14;
       const pillX = W - padR - pillW;
@@ -623,13 +630,13 @@ export function renderStackedBarChart(buckets, metric = 'tokens') {
       const slotX = padL + i * slot;
       const x = slotX + barGap / 2;
       const reqCount = Number(b?.requests) || 0;
-      const reqLabel = `${reqCount} ${pl(reqCount, 'zapytanie', 'zapytania', 'zapytań')}`;
+      const reqLabel = `${reqCount} ${plEn(reqCount, 'zapytanie', 'zapytania', 'zapytań', 'request', 'requests')}`;
 
       if (isCost) {
         const c = Math.max(0, Number(b?.cost) || 0);
         const h = c > 0 ? Math.max(1.5, baseY - yAt(c)) : 0;
         const y = baseY - h;
-        const tip = `${b?.label || b?.key || ''}\nKoszt: ${fmtUsd(c)}\nAktywność: ${reqLabel}`;
+        const tip = `${b?.label || b?.key || ''}\n${t('chart.cost')}: ${fmtUsd(c)}\n${t('chart.activity')}: ${reqLabel}`;
         return `
           ${h > 0 ? `<rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${barW.toFixed(2)}" height="${h.toFixed(2)}" rx="${rx}" fill="var(--violet)" opacity="0.9" />` : ''}
           <rect class="hover-pt" x="${slotX.toFixed(2)}" y="${padT}" width="${slot.toFixed(2)}" height="${plotH}" fill="transparent" data-tip-color="var(--violet)" data-tip="${esc(tip)}" />
@@ -662,11 +669,11 @@ export function renderStackedBarChart(buckets, metric = 'tokens') {
 
       const tip = [
         b?.label || b?.key || '',
-        `Razem: ${fmtNum(total)} tok`,
-        `Wejście: ${fmtNum(inp)}`,
-        `Cache: ${fmtNum(cache)}`,
-        `Wyjście: ${fmtNum(out)}`,
-        `Koszt: ${fmtUsd(b?.cost)}`,
+        `${t('chart.total')}: ${fmtNum(total)} tok`,
+        `${t('chart.input')}: ${fmtNum(inp)}`,
+        `${t('chart.cache')}: ${fmtNum(cache)}`,
+        `${t('chart.output')}: ${fmtNum(out)}`,
+        `${t('chart.cost')}: ${fmtUsd(b?.cost)}`,
         reqLabel,
       ].join('\n');
 
@@ -700,11 +707,11 @@ export function renderStackedBarChart(buckets, metric = 'tokens') {
     .join('');
 
   const legend = isCost
-    ? `<div class="legend"><span class="legend-item"><span class="swatch" style="background:var(--violet)"></span>Koszt API (ekw. USD)</span></div>`
+    ? `<div class="legend"><span class="legend-item"><span class="swatch" style="background:var(--violet)"></span>${esc(t('chart.legendCost'))}</span></div>`
     : `<div class="legend">
-        <span class="legend-item"><span class="swatch" style="background:var(--brand-accent)"></span>Wejście</span>
-        <span class="legend-item"><span class="swatch" style="background:var(--ok)"></span>Cache</span>
-        <span class="legend-item"><span class="swatch" style="background:var(--info)"></span>Wyjście</span>
+        <span class="legend-item"><span class="swatch" style="background:var(--brand-accent)"></span>${esc(t('chart.input'))}</span>
+        <span class="legend-item"><span class="swatch" style="background:var(--ok)"></span>${esc(t('chart.cache'))}</span>
+        <span class="legend-item"><span class="swatch" style="background:var(--info)"></span>${esc(t('chart.output'))}</span>
       </div>`;
 
   return `
@@ -755,7 +762,7 @@ export function renderQuotaDonut({
         </svg>
         <div class="donut-center">
           <strong class="mono" style="color:${esc(drawColor)}">${esc(centerLabel)}</strong>
-          ${hasVal ? '<span>wolne</span>' : ''}
+          ${hasVal ? `<span>${esc(t('chart.free'))}</span>` : ''}
         </div>
       </div>
       ${title ? `<div class="quota-donut-title">${esc(title)}</div>` : ''}
@@ -781,7 +788,7 @@ function statusPillHtml(status, mode) {
 
 function fmtTimeShort(ms) {
   if (!Number.isFinite(ms)) return '—';
-  return new Date(ms).toLocaleTimeString('pl-PL', {
+  return new Date(ms).toLocaleTimeString(getLocaleTag(), {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
@@ -817,7 +824,7 @@ export function renderAgentTimelineGantt(subagents) {
     .sort((a, b) => a.startMs - b.startMs || a.idx - b.idx);
 
   if (!entries.length) {
-    return '<div class="empty-state">Brak znaczników czasu do narysowania osi równoległego wykonania.</div>';
+    return `<div class="empty-state">${esc(t('chart.noGantt'))}</div>`;
   }
 
   const minStart = Math.min(...entries.map((e) => e.startMs));
@@ -830,7 +837,7 @@ export function renderAgentTimelineGantt(subagents) {
   const rowsHtml = entries
     .map(({ s, idx, startMs, endMs, isRunning }) => {
       const meta = agentTypeMeta(s?.agentType);
-      const roleTitle = s?.title ? String(s.title) : `Subagent ${idx + 1}`;
+      const roleTitle = s?.title ? localizeConvTitle(s.title) : t('chart.subagentN', { n: idx + 1 });
       const rawLeftPct = ((startMs - minStart) / spanMs) * 100;
       const rawWidthPct = ((endMs - startMs) / spanMs) * 100;
       const widthPct = Math.min(100, Math.max(3, rawWidthPct));
@@ -846,16 +853,16 @@ export function renderAgentTimelineGantt(subagents) {
         ? fmtDuration(s.durationSec)
         : fmtDuration(Math.max(0, (endMs - startMs) / 1000));
 
-      const activity = s?.currentActivity ? String(s.currentActivity).trim() : '';
+      const activity = formatSubagentActivity(s).trim();
       const costText = fmtUsd(s?.costUsd);
       const tipLines = [
         roleTitle,
-        `Typ: ${meta.label}`,
-        `Model: ${s?.model || '—'}`,
-        `Start: ${fmtTimeShort(startMs)}`,
-        `Czas: ${durText}${isRunning ? ' (live)' : ''}`,
-        activity ? `Aktywność: ${activity}` : '',
-        `Koszt: ${costText}`,
+        `${t('chart.type')}: ${meta.label}`,
+        `${t('chart.model')}: ${s?.model || '—'}`,
+        `${t('chart.start')}: ${fmtTimeShort(startMs)}`,
+        `${t('chart.duration')}: ${durText}${isRunning ? ' (live)' : ''}`,
+        activity ? `${t('chart.activity')}: ${activity}` : '',
+        `${t('chart.cost')}: ${costText}`,
       ].filter(Boolean);
 
       return `
@@ -874,7 +881,7 @@ export function renderAgentTimelineGantt(subagents) {
     .join('');
 
   return `
-    <div class="gantt-wrap" role="region" aria-label="Oś czasu równoległego wykonania subagentów">
+    <div class="gantt-wrap" role="region" aria-label="${esc(t('chart.ganttAria'))}">
       <div class="gantt-axis">
         <span></span>
         <div class="gantt-axis-ticks mono">
@@ -912,13 +919,17 @@ export function renderAgentTopology({
 
   const rootStatus = root.status || 'idle';
   const rootShare = Math.max(0, Math.min(100, Number(root.tokenSharePct ?? root.sharePct ?? 100) || 0));
-  const rootTitle = isPro ? root.title || 'Główny agent' : 'Główny asystent';
+  const rootTitle = isPro
+    ? (root.title ? localizeConvTitle(root.title) : t('chart.mainAgent'))
+    : t('chart.mainAssistant');
   const rootDur = root.durationSec !== null && root.durationSec !== undefined ? fmtDuration(root.durationSec) : '';
 
   const rootMeta = isPro
     ? [
         root.model ? esc(root.model) : '',
-        Number.isFinite(Number(root.turns)) ? `${esc(root.turns)} ${pl(root.turns, 'tura', 'tury', 'tur')}` : '',
+        Number.isFinite(Number(root.turns))
+          ? `${esc(root.turns)} ${plEn(root.turns, 'tura', 'tury', 'tur', 'turn', 'turns')}`
+          : '',
         `${esc(Math.round(rootShare))}% tok`,
         root.costUsd !== undefined ? esc(fmtUsd(root.costUsd)) : '',
         rootDur && rootDur !== '—' ? esc(rootDur) : '',
@@ -926,8 +937,8 @@ export function renderAgentTopology({
         .filter(Boolean)
         .join(' · ')
     : [
-        rootDur && rootDur !== '—' ? `Czas: ${esc(rootDur)}` : '',
-        subs.length > 0 ? `Udział pracy: ${esc(Math.round(rootShare))}%` : 'Prowadzi rozmowę',
+        rootDur && rootDur !== '—' ? `${esc(t('chart.duration'))}: ${esc(rootDur)}` : '',
+        subs.length > 0 ? esc(t('chart.workShare', { pct: Math.round(rootShare) })) : esc(t('chart.leadsChat')),
       ]
         .filter(Boolean)
         .join(' · ');
@@ -977,7 +988,7 @@ export function renderAgentTopology({
       if (doneSet.has(s?.id)) classes.push('is-just-done');
 
       const dur = fmtDuration(s?.durationSec);
-      const activity = s?.currentActivity ? String(s.currentActivity).trim() : '';
+      const activity = formatSubagentActivity(s).trim();
       const barColor = isRunning ? 'var(--info)' : isDone ? 'var(--ok)' : 'var(--brand-accent)';
       const activityHtml = activity ? `<div class="topo-node-activity">${esc(activity)}</div>` : '';
 
@@ -996,18 +1007,18 @@ export function renderAgentTopology({
 
       let cardHtml = '';
       if (!isPro) {
-        const friendlyTitle = s?.title ? String(s.title) : `Pomocnik ${idx + 1}`;
+        const friendlyTitle = s?.title ? localizeConvTitle(s.title) : t('chart.helperN', { n: idx + 1 });
         const metaParts = [
-          dur !== '—' ? `Czas: ${dur}` : '',
-          `Udział: ${Math.round(share)}%`,
+          dur !== '—' ? `${t('chart.duration')}: ${dur}` : '',
+          `${t('chart.share')}: ${Math.round(share)}%`,
         ].filter(Boolean);
         const tip = [
           friendlyTitle,
-          `Typ: ${meta.label}`,
-          `Status: ${humanStatusCopy(status).label}`,
-          activity ? `Krok: ${activity}` : '',
-          dur !== '—' ? `Czas pracy: ${dur}` : '',
-          'Kliknij, aby zajrzeć',
+          `${t('chart.type')}: ${meta.label}`,
+          `${t('chart.status')}: ${humanStatusCopy(status).label}`,
+          activity ? `${t('chart.step')}: ${activity}` : '',
+          dur !== '—' ? `${t('chart.workTime')}: ${dur}` : '',
+          t('chart.clickToInspect'),
         ]
           .filter(Boolean)
           .join('\n');
@@ -1029,19 +1040,19 @@ export function renderAgentTopology({
           </div>
         `;
       } else {
-        const proTitle = s?.title ? String(s.title) : `Subagent ${idx + 1}`;
-        const turnsTxt = `${s?.turns ?? 0} ${pl(s?.turns ?? 0, 'tura', 'tury', 'tur')}`;
+        const proTitle = s?.title ? localizeConvTitle(s.title) : t('chart.subagentN', { n: idx + 1 });
+        const turnsTxt = `${s?.turns ?? 0} ${plEn(s?.turns ?? 0, 'tura', 'tury', 'tur', 'turn', 'turns')}`;
         const tip = [
           proTitle,
-          `Typ: ${meta.label}`,
-          `Model: ${s?.model || '—'}`,
-          activity ? `Krok: ${activity}` : '',
-          `Tokeny: ${fmtNum(s?.totalTokens)} (${share}%)`,
+          `${t('chart.type')}: ${meta.label}`,
+          `${t('chart.model')}: ${s?.model || '—'}`,
+          activity ? `${t('chart.step')}: ${activity}` : '',
+          `${t('chart.tokens')}: ${fmtNum(s?.totalTokens)} (${share}%)`,
           `Cache: ${s?.cacheRatePct ?? 0}%`,
-          `Oszczędność: ${fmtUsd(s?.cacheSavingsUsd)}`,
-          `Śr. TPS: ${fmtTps(s?.avgTps)}`,
-          `Koszt: ${fmtUsd(s?.costUsd)} (${s?.costSharePct ?? 0}%)`,
-          `Czas: ${dur}`,
+          `${t('chart.savings')}: ${fmtUsd(s?.cacheSavingsUsd)}`,
+          `${t('chart.avgTps')}: ${fmtTps(s?.avgTps)}`,
+          `${t('chart.cost')}: ${fmtUsd(s?.costUsd)} (${s?.costSharePct ?? 0}%)`,
+          `${t('chart.duration')}: ${dur}`,
         ]
           .filter(Boolean)
           .join('\n');
@@ -1074,7 +1085,7 @@ export function renderAgentTopology({
     .join('');
 
   const overflowNote =
-    hiddenCount > 0 ? `<div class="card-note">+${hiddenCount} więcej w liście poniżej</div>` : '';
+    hiddenCount > 0 ? `<div class="card-note">${esc(t('chart.moreBelow', { n: hiddenCount }))}</div>` : '';
 
   return `
     <div class="topo-wrap${anyRunning ? ' has-live-branch' : ''}">

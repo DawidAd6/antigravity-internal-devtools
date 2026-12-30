@@ -69,23 +69,34 @@ const chunks = [
   '    const el = document.getElementById("statusLine");',
   '    if (el) el.textContent = "Błąd UI: " + (ev?.reason?.message || String(ev?.reason || "unknown"));',
   '  });',
-  transformModule('ui/formatters.mjs', '__fmt', {}),
-  transformModule('ui/charts.mjs', '__charts', { './formatters.mjs': '__fmt' }),
-  transformModule('ui/conv-picker.mjs', '__convPicker', { './formatters.mjs': '__fmt' }),
+  transformModule('ui/i18n.mjs', '__i18n', {}),
+  transformModule('ui/formatters.mjs', '__fmt', { './i18n.mjs': '__i18n' }),
+  transformModule('ui/charts.mjs', '__charts', {
+    './i18n.mjs': '__i18n',
+    './formatters.mjs': '__fmt',
+  }),
+  transformModule('ui/conv-picker.mjs', '__convPicker', {
+    './i18n.mjs': '__i18n',
+    './formatters.mjs': '__fmt',
+  }),
   transformModule('ui/tooltip.mjs', '__tooltip', {}),
   transformModule('ui/views-basic.mjs', '__viewsBasic', {
+    './i18n.mjs': '__i18n',
     './formatters.mjs': '__fmt',
     './charts.mjs': '__charts',
   }),
   transformModule('ui/views-pro.mjs', '__viewsPro', {
+    './i18n.mjs': '__i18n',
     './formatters.mjs': '__fmt',
     './charts.mjs': '__charts',
   }),
   transformModule('ui/views-agents.mjs', '__viewsAgents', {
+    './i18n.mjs': '__i18n',
     './formatters.mjs': '__fmt',
     './charts.mjs': '__charts',
   }),
   transformModule('ui/controller.mjs', '__controller', {
+    './ui/i18n.mjs': '__i18n',
     './ui/formatters.mjs': '__fmt',
     './ui/conv-picker.mjs': '__convPicker',
     './ui/tooltip.mjs': '__tooltip',

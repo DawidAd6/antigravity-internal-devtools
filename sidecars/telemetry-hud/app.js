@@ -20,10 +20,912 @@
 
   });
 
+  // --- ui/i18n.mjs ---
+  const __i18n = (() => {
+// Zero-dependency EN/PL internationalization for Internal DevTools v2.3.
+// Auto-detects default locale from navigator.language (pl* -> 'pl', everything else -> 'en'),
+// with manual user override persisted in localStorage.
+
+const STORAGE_LANG_KEY = 'telemetry_hud_lang_v1';
+
+function detectDefaultLang() {
+  try {
+    const langs = Array.isArray(navigator?.languages) && navigator.languages.length > 0
+      ? navigator.languages
+      : [navigator?.language || ''];
+    for (const raw of langs) {
+      const lower = String(raw || '').trim().toLowerCase();
+      if (!lower) continue;
+      if (lower === 'pl' || lower.startsWith('pl-')) return 'pl';
+      return 'en';
+    }
+  } catch {
+    // Fallback when running in Node unit tests
+  }
+  return 'en';
+}
+
+function loadInitialLang() {
+  try {
+    const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_LANG_KEY) : null;
+    if (saved === 'pl' || saved === 'en') return saved;
+  } catch {
+    // Ignore storage errors
+  }
+  return detectDefaultLang();
+}
+
+let currentLang = loadInitialLang();
+
+function getLang() {
+  return currentLang;
+}
+
+function setLang(next) {
+  const resolved = next === 'pl' ? 'pl' : 'en';
+  currentLang = resolved;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(STORAGE_LANG_KEY, resolved);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  if (typeof document !== 'undefined' && document.documentElement) {
+    document.documentElement.lang = resolved;
+  }
+  return resolved;
+}
+
+function getLocaleTag() {
+  return currentLang === 'pl' ? 'pl-PL' : 'en-US';
+}
+
+function plEn(n, plOne, plFew, plMany, enOne, enMany) {
+  const abs = Math.abs(Math.trunc(Number(n) || 0));
+  if (currentLang === 'en') {
+    return abs === 1 ? enOne : (enMany ?? `${enOne}s`);
+  }
+  const mod10 = abs % 10;
+  const mod100 = abs % 100;
+  if (abs === 1) return plOne;
+  if (mod10 >= 2 && mod10 <= 4 && !(mod100 >= 12 && mod100 <= 14)) return plFew;
+  return plMany;
+}
+
+const DICT = {
+  pl: {
+    // Brand & Header
+    'brand.basic': 'AGY Asystent',
+    'brand.pro': 'AGY Internal',
+    'mode.basic': 'Podstawowy',
+    'mode.pro': 'Rozbudowany',
+    'mode.aria': 'Tryb widoku',
+    'mode.title': 'Przełącz widok (klawisz M)',
+    'status.connecting': 'Łączenie z asystentem…',
+    'status.liveBasic': 'Na żywo',
+    'status.livePro': 'Internal Runtime',
+    'status.connErr': 'Błąd połączenia: {msg}',
+    'status.quotaErr': 'Błąd limitów: {msg}',
+    'status.uiErr': 'Błąd UI: {msg}',
+    'auto.onTitle': 'Auto-odświeżanie co 5s (aktywne)',
+    'auto.offTitle': 'Auto-odświeżanie wyłączone (kliknij, aby włączyć)',
+    'auto.aria': 'Przełącz auto-odświeżanie',
+    'refresh.title': 'Odśwież teraz (R)',
+    'refresh.aria': 'Odśwież dane',
+    'lang.title': 'Zmień język: Polski / English (klawisz L)',
+    'lang.aria': 'Przełącz język interfejsu',
+
+    // Tabs & Toolbars
+    'tabs.aria': 'Sekcje panelu',
+    'tab.context.basic': 'Przegląd',
+    'tab.context.pro': 'Kontekst',
+    'tab.agents.basic': 'Zespół',
+    'tab.agents.pro': 'Agenci',
+    'tab.analytics.basic': 'Aktywność',
+    'tab.analytics.pro': 'Koszty',
+    'tab.quota': 'Limity',
+    'tab.agentsBadgeActive': '{active} aktywnych z {total} podagentów',
+    'tab.agentsBadgeTotal': '{total} podagentów w tej rozmowie',
+    'range.all': 'Wszystko',
+    'metric.tokens': 'Tokeny',
+    'metric.cost': 'Koszt $',
+
+    // Conversation Picker
+    'picker.aria': 'Wybierz rozmowę',
+    'picker.dialogAria': 'Lista rozmów',
+    'picker.listAria': 'Rozmowy',
+    'picker.loading': 'Ładowanie rozmów…',
+    'picker.searchPlaceholder': 'Szukaj rozmowy lub agenta…',
+    'picker.searchAria': 'Szukaj rozmowy lub agenta',
+    'picker.clearAria': 'Wyczyść wyszukiwanie',
+    'picker.empty': 'Brak pasujących rozmów',
+    'picker.none': 'Brak rozmów',
+    'picker.untitled': 'Bez tytułu',
+    'picker.sectionMain': 'Rozmowy główne',
+    'picker.sectionSub': 'Podagenci',
+    'picker.workingNow': 'Pracuje teraz',
+
+    // Toasts
+    'toast.spawn.basic': 'Dołączył pomocnik',
+    'toast.spawn.pro': 'Subagent uruchomiony',
+    'toast.done.basic': 'Pomocnik zakończył',
+    'toast.done.pro': 'Subagent zakończył',
+
+    // Copy report button
+    'copy.btn': 'Kopiuj MD',
+    'copy.title': 'Kopiuj raport diagnostyczny w formacie Markdown',
+    'copy.done': 'Skopiowano ✓',
+    'copy.err': 'Błąd kopiowania',
+
+    // Human & Formatters copy
+    'ctx.newChat': 'Nowa rozmowa',
+    'ctx.pages': '≈ {n} {unit} tekstu',
+    'ctx.before': ' (wcześniej {pct}%)',
+    'ctx.refreshed.badge': 'Odświeżona',
+    'ctx.refreshed.head': 'Pamięć właśnie odświeżona',
+    'ctx.refreshed.advice': 'Starsza część rozmowy została zwięźle streszczona{before}, więc możecie spokojnie kontynuować wątek.',
+    'ctx.almostFull.badge': 'Prawie pełna',
+    'ctx.almostFull.head': 'Rozmowa jest już bardzo długa',
+    'ctx.almostFull.advice': 'Aby asystent nadal odpowiadał trafnie i szybko, najlepiej dokończyć temat i otworzyć nową rozmowę.',
+    'ctx.filling.badge': 'Zapełnia się',
+    'ctx.filling.head': 'W pamięci robi się coraz ciaśniej',
+    'ctx.filling.advice': 'Wszystko działa dobrze, ale przy kolejnym dużym zadaniu warto rozważyć nową rozmowę.',
+    'ctx.normal.badge': 'W normie',
+    'ctx.normal.head': 'Swobodna przestrzeń do pracy',
+    'ctx.normal.advice': 'Asystent dobrze pamięta przebieg rozmowy i ma jeszcze sporo miejsca na nowe pytania.',
+    'ctx.plenty.badge': 'Dużo miejsca',
+    'ctx.plenty.head': 'Świeża i lekka rozmowa',
+    'ctx.plenty.advice': 'Możesz śmiało zadawać kolejne pytania i dodawać materiały bez obaw o utratę wątku.',
+
+    'speed.startFast': ' Zaczyna odpowiadać niemal od razu.',
+    'speed.startSec': ' Pierwsze słowa pojawiają się po ok. {sec} s.',
+    'speed.waiting.label': 'Czeka na start',
+    'speed.waiting.detail': 'Wyślij wiadomość, aby zobaczyć tempo odpowiedzi.',
+    'speed.blazing.label': 'Błyskawiczny',
+    'speed.blazing.detail': 'Tekst pojawia się wyjątkowo płynnie.{start}',
+    'speed.fast.label': 'Szybki',
+    'speed.fast.detail': 'Wygodne, sprawne tempo odpowiadania.{start}',
+    'speed.steady.label': 'Spokojny',
+    'speed.steady.detail': 'Stabilne tempo — asystent starannie układa odpowiedź.{start}',
+    'speed.deep.label': 'Głębokie myślenie',
+    'speed.deep.detail': 'Chwila namysłu przy bardziej złożonym zadaniu.{start}',
+
+    'quota.noData': 'Brak danych o limicie.',
+    'quota.full': 'Pełny zapas',
+    'quota.high': 'Duży zapas ({pct}% wolne){suffix}',
+    'quota.half': 'Została ok. połowa ({pct}%){suffix}',
+    'quota.low': 'Mniej niż połowa ({pct}%){suffix}',
+    'quota.critical': 'Prawie wyczerpany ({pct}%){suffix}',
+    'quota.exhausted': 'Limit chwilowo wyczerpany{suffix}',
+    'quota.renewsSuffix': ' — odnowi się {when}',
+    'quota.activeWindow': 'aktywne okno',
+    'quota.fullWord': 'pełny',
+    'quota.soon': 'wkrótce',
+    'quota.inTime': 'za {time}',
+    'quota.noServerReset': 'Brak czasu resetu z serwera',
+    'quota.fullNoWindow': 'Pełny limit (brak aktywnego okna)',
+    'quota.resetFull': 'Reset {short} ({ts})',
+    'quota.bucket5h': 'Limit 5-godzinny (pozostało)',
+    'quota.bucketWeekly': 'Limit tygodniowy (pozostało)',
+    'quota.bucketDefault': 'Limit',
+    'quota.groupGemini': 'Modele Gemini',
+    'quota.groupClaudeGpt': 'Modele Claude i GPT',
+    'quota.groupDefault': 'Modele',
+    'quota.modelsInGroup': 'Modele w tej grupie: ',
+
+    'status.working': 'Pracuje teraz…',
+    'status.done': 'Zakończył ✓',
+    'status.ready': 'Gotowy',
+
+    'agentType.research': 'Audyt / Research',
+    'agentType.browser': 'Przeglądarka',
+    'agentType.self': 'Agent',
+    'agentType.default': 'Wykonawca',
+
+    // Categories
+    'cat.system': 'System / Reguły',
+    'cat.systemEst': 'System / Reguły / MCP',
+    'cat.tools_def': 'Narzędzia / Skille / MCP',
+    'cat.checkpoint': 'Podsumowanie (/compact)',
+    'cat.tool_results': 'Wyniki narzędzi',
+    'cat.tools': 'Narzędzia i wyniki',
+    'cat.assistant': 'Odpowiedzi agenta',
+    'cat.thinking': 'Myślenie (Thinking)',
+    'cat.user': 'Wiadomości użytkownika',
+    'cat.other': 'Inne',
+
+    // Subagent Activities
+    'act.read': 'Czyta {target}',
+    'act.edit': 'Edytuje {target}',
+    'act.write': 'Zapisuje {target}',
+    'act.command': 'Komenda: {target}',
+    'act.command_generic': 'Uruchamia polecenie',
+    'act.send_report': 'Wysyła raport do koordynatora',
+    'act.search_web': 'Przeszukuje sieć',
+    'act.browser': 'Analizuje interfejs w przeglądarce',
+    'act.tool': 'Narzędzie: {target}',
+    'act.analyzing': 'Analizuje zadanie…',
+    'act.stopped': 'Zatrzymany',
+    'act.sent_report': 'Wysłał raport do koordynatora ✓',
+    'act.finished': 'Zakończył zadanie ✓',
+    'act.last': 'Ostatnio: {text}',
+
+    // Charts
+    'chart.tokensUnit': 'tokenów',
+    'chart.waffleAria': 'Siatka 10x10 podziału kontekstu',
+    'chart.noTrend': 'Brak wystarczającej liczby tur do narysowania trendu.',
+    'chart.turn': 'Tura #{n}',
+    'chart.afterCompact': ' · po /compact',
+    'chart.speed': 'Prędkość',
+    'chart.noMeasure': 'brak pomiaru',
+    'chart.context': 'Kontekst',
+    'chart.output': 'Wyjście',
+    'chart.cost': 'Koszt',
+    'chart.legendSpeed': 'Prędkość (tok/s)',
+    'chart.legendContext': 'Kontekst (tok)',
+    'chart.legendCompact': 'Kompaktowanie (/compact)',
+    'chart.noBuckets': 'Brak danych w wybranym zakresie czasu.',
+    'chart.avgPrefix': 'śr. {val}',
+    'chart.activity': 'Aktywność',
+    'chart.total': 'Razem',
+    'chart.input': 'Wejście',
+    'chart.cache': 'Cache',
+    'chart.legendCost': 'Koszt API (ekw. USD)',
+    'chart.free': 'wolne',
+    'chart.noGantt': 'Brak znaczników czasu do narysowania osi równoległego wykonania.',
+    'chart.ganttAria': 'Oś czasu równoległego wykonania subagentów',
+    'chart.type': 'Typ',
+    'chart.model': 'Model',
+    'chart.start': 'Start',
+    'chart.duration': 'Czas',
+    'chart.mainAgent': 'Główny agent',
+    'chart.mainAssistant': 'Główny asystent',
+    'chart.workShare': 'Udział pracy: {pct}%',
+    'chart.leadsChat': 'Prowadzi rozmowę',
+    'chart.helperN': 'Pomocnik {n}',
+    'chart.subagentN': 'Subagent {n}',
+    'chart.status': 'Status',
+    'chart.step': 'Krok',
+    'chart.workTime': 'Czas pracy',
+    'chart.share': 'Udział',
+    'chart.clickToInspect': 'Kliknij, aby zajrzeć',
+    'chart.tokens': 'Tokeny',
+    'chart.savings': 'Oszczędność',
+    'chart.avgTps': 'Śr. TPS',
+    'chart.moreBelow': '+{n} więcej w liście poniżej',
+
+    // Basic Views
+    'basic.waitingRefresh': 'Oczekiwanie na odświeżenie',
+    'basic.cacheMeta': 'Bufor · {time}',
+    'basic.liveMeta': 'Na żywo · {time}',
+    'basic.unknownModel': 'Nieznany model',
+    'basic.backToMain': '← Wróć do głównej rozmowy',
+    'basic.yourLimits': 'Twoje limity',
+    'basic.allLimits': 'Wszystkie limity →',
+    'basic.quotaErrShort': 'Nie udało się teraz sprawdzić limitów. Otwórz zakładkę „Limity”, aby spróbować ponownie.',
+    'basic.quotaNoActive': 'Brak danych o limitach dla aktywnego asystenta.',
+    'basic.limitDisabled': 'Ten limit jest obecnie wyłączony.',
+    'basic.disabledWord': 'Wyłączony',
+    'basic.statusDisabled': 'Status: wyłączony',
+    'basic.remainingPct': 'Pozostało: {pct}%',
+    'basic.noGroupLimits': 'Brak aktywnych limitów w tej grupie.',
+    'basic.whoWorks': 'Kto teraz pracuje',
+    'basic.openTeam': 'Otwórz zespół ({n}) →',
+    'basic.previewWave': 'Podgląd najnowszej fali ({shown} z {total})',
+    'basic.clickCardNote': 'kliknij wybraną kartę, żeby podejrzeć szczegóły pracy',
+    'basic.helpersIntro': 'Gdy zadanie jest większe, asystent może poprosić o wsparcie pomocników — zobaczysz ich tutaj na żywo.',
+    'basic.selectChatEmpty': 'Wybierz rozmowę powyżej, aby zobaczyć, jak radzi sobie asystent.',
+    'basic.chatHealth': 'Kondycja rozmowy',
+    'basic.memory': 'pamięci',
+    'basic.heroTipTitle': 'Kondycja pamięci rozmowy',
+    'basic.usedSpace': 'Zajęte miejsce: {pct}%',
+    'basic.volume': 'Objętość: {pages}',
+    'basic.heroTipNote': 'Im więcej wolnego miejsca, tym łatwiej asystent pamięta szczegóły.',
+    'basic.compactDoneBanner': 'Asystent właśnie odświeżył pamięć rozmowy — wszystko jest lekkie i gotowe na kolejne pytania.',
+    'basic.compactWarnBanner': 'Wpisz <strong>/compact</strong> na czacie, żeby asystent odświeżył pamięć i dalej był precyzyjny.',
+    'basic.speedTipTitle': 'Tempo odpowiedzi asystenta',
+    'basic.valueTipTitle': 'Szacunkowa wartość pracy',
+    'basic.thisChat': 'Ta rozmowa: {cost}',
+    'basic.savedByCache': 'Zaoszczędzono dzięki pamięci: {val}',
+    'basic.valueTipNote': 'Orientacyjne wyliczenie dla przejrzystości — nie oznacza dodatkowego rachunku.',
+    'basic.turnsTipTitle': 'Liczba odpowiedzi w tej rozmowie',
+    'basic.totalTime': 'Łączny czas: {dur}',
+    'basic.pagesChipTip': 'Przybliżona objętość całej rozmowy przeliczona na strony tekstu.',
+    'basic.refreshedChip': 'Odświeżona {n}×',
+    'basic.refreshedChipTip': 'Tyle razy pamięć rozmowy została uporządkowana, żeby utrzymać wysoką trafność odpowiedzi.',
+    'basic.timeChip': 'Czas: {dur}',
+    'basic.kpiSpeed': 'Tempo odpowiedzi',
+    'basic.kpiValue': 'Szacunkowa wartość',
+    'basic.kpiValueSub': 'Orientacyjna wartość pracy',
+    'basic.kpiTurns': 'Liczba odpowiedzi',
+    'basic.noActivityData': 'Brak danych o aktywności dla wybranego okresu.',
+    'basic.noModelsUsed': 'Brak użytych modeli w tym okresie.',
+    'basic.responses': 'Odpowiedzi',
+    'basic.period': 'Okres: {range}',
+    'basic.overall': 'Łącznie',
+    'basic.valuePeriodTip': 'Orientacyjna wartość pracy wykonanej przez asystenta w wybranym okresie.',
+    'basic.favModel': 'Ulubiony model',
+    'basic.pctAllResponses': '{pct}% wszystkich odpowiedzi',
+    'basic.noData': 'Brak danych',
+    'basic.assistantActivity': 'Aktywność asystenta',
+    'basic.barNote': 'Wyższy słupek oznacza intensywniejszą pracę asystenta w danym czasie.',
+    'basic.noPeriodActivity': 'W tym okresie nie było jeszcze żadnej aktywności.',
+    'basic.topModels': 'Najczęściej używane modele',
+    'basic.loadingLimits': 'Ładowanie Twoich limitów…',
+    'basic.limitsRefreshErr': 'Nie udało się odświeżyć limitów ({err}). Spróbuj ponownie za chwilę.',
+    'basic.noAccountLimits': 'Brak informacji o limitach dla tego konta.',
+    'basic.noActiveReset': 'Brak aktywnego okna odnawiania',
+    'basic.howLimitsWork': 'Jak działają Twoje limity?',
+    'basic.howLimitsText': 'Asystent korzysta z dwóch odnawialnych zapasów: krótszego (5-godzinnego) oraz dłuższego (tygodniowego). Gdy któryś z nich się wyczerpie, odnowi się automatycznie o wskazanej godzinie.',
+
+    // Pro Views
+    'pro.statusLiveTitle': 'Agent aktualnie przetwarza turę',
+    'pro.statusStopTitle': 'Agent został zatrzymany',
+    'pro.statusIdleTitle': 'Agent oczekuje na kolejne zadanie',
+    'pro.compactDrop': ' (spadek z <b>{pct}%</b>)',
+    'pro.compactAlertOk': 'Skompaktowano (<b>/compact</b>){drop} — szacunek przed kolejną turą; dokładny pomiar pojawi się po wysłaniu wiadomości.',
+    'pro.compactAlertCrit': 'Kontekst przekroczył <b>{pct}%</b> (próg krytyczny 85%) — uruchom <b>/compact</b>, aby utrzymać precyzję odpowiedzi.',
+    'pro.compactAlertWarn': 'Kontekst zapełniony w <b>{pct}%</b> (próg ostrzegawczy 72%) — warto rozważyć <b>/compact</b>.',
+    'pro.newInput': 'Nowy input',
+    'pro.newInputDesc': 'Tokeny wejściowe poza cache (pełna stawka)',
+    'pro.cacheRead': 'Cache read',
+    'pro.cacheReadDesc': 'Tokeny odczytane z Prompt Cache (obniżona stawka)',
+    'pro.thinking': 'Thinking',
+    'pro.thinkingDesc': 'Tokeny wewnętrznego rozumowania modelu',
+    'pro.response': 'Odpowiedź',
+    'pro.responseDesc': 'Widoczne tokeny wyjściowe odpowiedzi',
+    'pro.ofSession': '{pct} sesji',
+    'pro.latestWaveCount': 'Ostatnia fala: {shown} z {total}',
+    'pro.totalWithSubs': 'Razem: {tok} tok · {cost}',
+    'pro.agentTopology': 'Topologia agentów ({n})',
+    'pro.fullPanel': 'Pełny panel ({n}) →',
+    'pro.catShare': '{catPct} kategorii · {ctxPct} kontekstu',
+    'pro.ctxShare': '{pct} kontekstu',
+    'pro.ctxBreakdown': 'Podział kontekstu ({kind})',
+    'pro.exact': 'dokładny',
+    'pro.estimate': 'szacunek',
+    'pro.catViewAria': 'Widok podziału kontekstu',
+    'pro.viewDonut': 'Donut',
+    'pro.viewBar': 'Pasek',
+    'pro.viewGrid': '10×10',
+    'pro.step': 'Krok #{n}',
+    'pro.recentTurns': 'Ostatnie tury modelu',
+    'pro.newestFirst': 'od najnowszej ({n})',
+    'pro.noTurns': 'Brak tur',
+    'pro.noConvData': 'Brak danych dla wybranej rozmowy.',
+    'pro.backToRoot': '← Wróć do głównego agenta',
+    'pro.sessionAvg': 'Średnia sesji: {val}',
+    'pro.lastTurn': 'Ostatnia tura: {val}',
+    'pro.contextSub': 'kontekst',
+    'pro.warnTickTip': 'Próg ostrzegawczy: 72%\nWarto rozważyć /compact',
+    'pro.critTickTip': 'Próg krytyczny: 85%\nZalecane natychmiastowe /compact',
+    'pro.freeLabel': 'wolne:',
+    'pro.thresholdsNote': 'Progi: 72% ostrzeżenie · 85% /compact',
+    'pro.kpiTps': 'Prędkość (TPS)',
+    'pro.kpiTtft': 'Opóźnienie (TTFT)',
+    'pro.sessionAvgShort': 'Śr. sesji: {val}',
+    'pro.kpiCost': 'Koszt (API ekw.)',
+    'pro.sumTok': 'Suma: {tok} tok',
+    'pro.noAnalytics': 'Brak danych analitycznych.',
+    'pro.costShare': 'Udział kosztu: {pct}%',
+    'pro.requests': 'Zapytania',
+    'pro.chatFallback': 'Rozmowa',
+    'pro.turns': 'Tury',
+    'pro.apiCost': 'Koszt API',
+    'pro.tokensRange': 'Tokeny ({range})',
+    'pro.apiCostEq': 'Koszt API (ekw.)',
+    'pro.avgSpeed': 'Śr. szybkość',
+    'pro.modelBreakdown': 'Podział na modele',
+    'pro.thReq': 'Zap.',
+    'pro.thTokens': 'Tokeny',
+    'pro.thCostUsd': 'Koszt ($)',
+    'pro.recentChats': 'Ostatnie rozmowy',
+    'pro.clickToOpen': 'kliknij, aby otworzyć',
+    'pro.thChat': 'Rozmowa',
+    'pro.noChats': 'Brak rozmów',
+    'pro.quotaErrPrefix': 'Nie udało się odświeżyć limitów: {err}',
+    'pro.quotaErrCached': ' (wyświetlane ostatnie zapisane dane).',
+    'pro.quotaNoData': 'Brak danych o limitach (quota).',
+    'pro.cacheWord': 'Bufor',
+    'pro.liveWord': 'Na żywo',
+    'pro.quotaRulesTitle': 'Zasady limitów Antigravity',
+    'pro.quotaRulesDesc': 'W ramach każdej grupy modele dzielą wspólny limit 5-godzinny oraz tygodniowy (zużycie jest proporcjonalne do kosztu tokenów). Limit 5h wygładza bieżące obciążenie, a tygodniowy wynika z planu konta.',
+
+    // Agents Panel View
+    'agents.liveCount': '{n} pracuje na żywo',
+    'agents.allReady': 'Wszyscy gotowi ✓',
+    'agents.panelPro': 'Panel podagentów',
+    'agents.panelBasic': 'Zespół pomocników',
+    'agents.subsLabel': 'Podagenci',
+    'agents.helpersLabel': 'Pomocnicy',
+    'agents.activeNow': 'Aktywni teraz',
+    'agents.parallelWork': 'praca równoległa',
+    'agents.allFinished': 'wszystko zakończone',
+    'agents.teamUsage': 'Zużycie zespołu',
+    'agents.teamUsageTip': 'Łączne zużycie wszystkich podagentów\nTokeny: {tok} ({tokShare}% całości)\nKoszt API: {cost} ({costShare}% całości)',
+    'agents.estValueShort': 'Szac. wartość',
+    'agents.estValueTip': 'Orientacyjna wartość pracy wykonanej przez pomocników w tej rozmowie.\nUdział w całym zadaniu: {share}%',
+    'agents.shareInline': 'Udział: {pct}%',
+    'agents.filterAria': 'Filtr listy agentów',
+    'agents.filterLatest': 'Ostatnia fala',
+    'agents.filterActive': 'Aktywni ({n})',
+    'agents.filterAll': 'Wszyscy ({n})',
+    'agents.subFallback': 'Podagent',
+    'agents.helperFallback': 'Pomocnik',
+    'agents.workingTask': 'Pracuje nad zadaniem…',
+    'agents.readyForMore': 'Gotowy do dalszej pracy',
+    'agents.toolsShort': 'narz.',
+    'agents.toolsFull': 'Narzędzia',
+    'agents.task': 'Zadanie',
+    'agents.clickOpenSession': 'Kliknij, aby otworzyć szczegóły sesji',
+    'agents.previewLink': 'Podgląd →',
+    'agents.lastStep': 'Ostatni krok',
+    'agents.clickInspectWork': 'Kliknij, aby zajrzeć do szczegółów pracy',
+    'agents.workingAria': 'Pracuje',
+    'agents.cacheSavings': 'Oszczędność cache',
+    'agents.compareTitle': 'Porównanie podagentów',
+    'agents.clickRow': 'kliknij wiersz',
+    'agents.thRole': 'Rola',
+    'agents.thTools': 'Narz.',
+    'agents.selectChatEmptyPro': 'Wybierz rozmowę powyżej, aby zobaczyć aktywność podagentów.',
+    'agents.selectChatEmptyBasic': 'Wybierz rozmowę powyżej, aby zobaczyć aktywność zespołu pomocników.',
+    'agents.noneActive': 'Brak aktywnych',
+    'agents.emptyPro': 'Ta sesja nie uruchomiła jeszcze żadnych podagentów. Gdy koordynator powoła pomocników, zobaczysz tutaj na żywo ich topologię, oś czasu (Gantt), narzędzia oraz koszty.',
+    'agents.emptyBasic': 'Gdy zadanie jest większe, główny asystent może poprosić o wsparcie pomocników — pojawią się tutaj na żywo z opisem swojej pracy.',
+    'agents.noneRunningNow': 'Żaden agent nie pracuje w tej chwili — przełącz na Ostatnią falę lub Wszystkich.',
+    'agents.waveTopology': 'Topologia fali',
+    'agents.howSplit': 'Jak podzielona jest praca',
+    'agents.ganttTitle': 'Oś czasu wykonania (Gantt)',
+    'agents.ganttSub': 'równoległe okna pracy',
+
+    // Markdown report export
+    'md.title': '# Raport telemetrii: {title}',
+    'md.sessionId': 'ID sesji',
+    'md.model': 'Model',
+    'md.status': 'Status',
+    'md.duration': 'Czas trwania',
+    'md.turns': 'Tury',
+    'md.context': 'Kontekst',
+    'md.speed': 'Prędkość',
+    'md.speedVal': 'ostatnia {last} · śr. {avg} · TTFT ostatni {ttftLast} · śr. {ttftAvg}',
+    'md.totalTokens': 'Tokeny łącznie',
+    'md.tokensBreakdown': 'wejście: {inp}, cache: {cache}, thinking: {think}, odpowiedź: {resp}',
+    'md.promptCache': 'Prompt Cache',
+    'md.cacheVal': '{sess}% hit (ostatnia tura: {last}%) · oszczędność {sav}',
+    'md.apiCost': 'Koszt API (ekw.)',
+    'md.subagentsHead': '## Subagenci ({n})',
+    'md.totalWithSubs': 'Łącznie z subagentami',
+    'md.tableHead': '| Agent | Model | Status | Tury | Tokeny (udział) | Cache | Koszt (udział) | Czas |',
+    'md.footer': '_Wygenerowano przez Internal DevTools v2.3 · {ts}_',
+  },
+
+  en: {
+    // Brand & Header
+    'brand.basic': 'AGY Assistant',
+    'brand.pro': 'AGY Internal',
+    'mode.basic': 'Basic',
+    'mode.pro': 'Pro',
+    'mode.aria': 'View mode',
+    'mode.title': 'Switch view mode (key M)',
+    'status.connecting': 'Connecting to assistant…',
+    'status.liveBasic': 'Live',
+    'status.livePro': 'Internal Runtime',
+    'status.connErr': 'Connection error: {msg}',
+    'status.quotaErr': 'Quota error: {msg}',
+    'status.uiErr': 'UI error: {msg}',
+    'auto.onTitle': 'Auto-refresh every 5s (active)',
+    'auto.offTitle': 'Auto-refresh paused (click to resume)',
+    'auto.aria': 'Toggle auto-refresh',
+    'refresh.title': 'Refresh now (R)',
+    'refresh.aria': 'Refresh data',
+    'lang.title': 'Switch language: English / Polski (key L)',
+    'lang.aria': 'Switch interface language',
+
+    // Tabs & Toolbars
+    'tabs.aria': 'Panel sections',
+    'tab.context.basic': 'Overview',
+    'tab.context.pro': 'Context',
+    'tab.agents.basic': 'Team',
+    'tab.agents.pro': 'Agents',
+    'tab.analytics.basic': 'Activity',
+    'tab.analytics.pro': 'Costs',
+    'tab.quota': 'Limits',
+    'tab.agentsBadgeActive': '{active} active of {total} subagents',
+    'tab.agentsBadgeTotal': '{total} subagents in this chat',
+    'range.all': 'All',
+    'metric.tokens': 'Tokens',
+    'metric.cost': 'Cost $',
+
+    // Conversation Picker
+    'picker.aria': 'Select conversation',
+    'picker.dialogAria': 'Conversation list',
+    'picker.listAria': 'Conversations',
+    'picker.loading': 'Loading conversations…',
+    'picker.searchPlaceholder': 'Search chat or agent…',
+    'picker.searchAria': 'Search conversation or agent',
+    'picker.clearAria': 'Clear search',
+    'picker.empty': 'No matching conversations',
+    'picker.none': 'No conversations',
+    'picker.untitled': 'Untitled',
+    'picker.sectionMain': 'Main chats',
+    'picker.sectionSub': 'Subagents',
+    'picker.workingNow': 'Working now',
+
+    // Toasts
+    'toast.spawn.basic': 'Helper joined',
+    'toast.spawn.pro': 'Subagent started',
+    'toast.done.basic': 'Helper finished',
+    'toast.done.pro': 'Subagent finished',
+
+    // Copy report button
+    'copy.btn': 'Copy MD',
+    'copy.title': 'Copy diagnostic report as Markdown',
+    'copy.done': 'Copied ✓',
+    'copy.err': 'Copy failed',
+
+    // Human & Formatters copy
+    'ctx.newChat': 'New conversation',
+    'ctx.pages': '≈ {n} {unit} of text',
+    'ctx.before': ' (was {pct}%)',
+    'ctx.refreshed.badge': 'Refreshed',
+    'ctx.refreshed.head': 'Memory just refreshed',
+    'ctx.refreshed.advice': 'Earlier parts of this chat were neatly summarized{before}, so you can keep going smoothly.',
+    'ctx.almostFull.badge': 'Almost full',
+    'ctx.almostFull.head': 'This conversation is getting very long',
+    'ctx.almostFull.advice': 'To keep answers sharp and fast, wrap up this topic and start a fresh chat soon.',
+    'ctx.filling.badge': 'Filling up',
+    'ctx.filling.head': 'Memory is getting tighter',
+    'ctx.filling.advice': 'Everything still works well, though a fresh chat is worth considering for the next big task.',
+    'ctx.normal.badge': 'Healthy',
+    'ctx.normal.head': 'Plenty of room to work',
+    'ctx.normal.advice': 'The assistant remembers the thread clearly and still has comfortable space for new questions.',
+    'ctx.plenty.badge': 'Lots of room',
+    'ctx.plenty.head': 'Fresh and light conversation',
+    'ctx.plenty.advice': 'Feel free to ask follow-up questions and add files without losing context.',
+
+    'speed.startFast': ' Starts replying almost immediately.',
+    'speed.startSec': ' First words appear after ~{sec}s.',
+    'speed.waiting.label': 'Waiting to start',
+    'speed.waiting.detail': 'Send a message to measure response pace.',
+    'speed.blazing.label': 'Blazing fast',
+    'speed.blazing.detail': 'Text streams in ultra-smoothly.{start}',
+    'speed.fast.label': 'Fast',
+    'speed.fast.detail': 'Responsive, comfortable reply pace.{start}',
+    'speed.steady.label': 'Steady',
+    'speed.steady.detail': 'Calm pace — carefully composing the reply.{start}',
+    'speed.deep.label': 'Deep thinking',
+    'speed.deep.detail': 'Taking a moment on a more complex task.{start}',
+
+    'quota.noData': 'No quota data available.',
+    'quota.full': 'Full capacity',
+    'quota.high': 'High capacity ({pct}% left){suffix}',
+    'quota.half': 'About half left ({pct}%){suffix}',
+    'quota.low': 'Less than half left ({pct}%){suffix}',
+    'quota.critical': 'Almost depleted ({pct}%){suffix}',
+    'quota.exhausted': 'Temporarily depleted{suffix}',
+    'quota.renewsSuffix': ' — resets {when}',
+    'quota.activeWindow': 'active window',
+    'quota.fullWord': 'full',
+    'quota.soon': 'soon',
+    'quota.inTime': 'in {time}',
+    'quota.noServerReset': 'No reset timestamp from server',
+    'quota.fullNoWindow': 'Full limit (no active window)',
+    'quota.resetFull': 'Resets {short} ({ts})',
+    'quota.bucket5h': '5-hour limit (remaining)',
+    'quota.bucketWeekly': 'Weekly limit (remaining)',
+    'quota.bucketDefault': 'Limit',
+    'quota.groupGemini': 'Gemini Models',
+    'quota.groupClaudeGpt': 'Claude & GPT Models',
+    'quota.groupDefault': 'Models',
+    'quota.modelsInGroup': 'Models in this group: ',
+
+    'status.working': 'Working now…',
+    'status.done': 'Finished ✓',
+    'status.ready': 'Ready',
+
+    'agentType.research': 'Audit / Research',
+    'agentType.browser': 'Browser',
+    'agentType.self': 'Agent',
+    'agentType.default': 'Builder',
+
+    // Categories
+    'cat.system': 'System / Rules',
+    'cat.systemEst': 'System / Rules / MCP',
+    'cat.tools_def': 'Tools / Skills / MCP',
+    'cat.checkpoint': 'Summary (/compact)',
+    'cat.tool_results': 'Tool results',
+    'cat.tools': 'Tools & results',
+    'cat.assistant': 'Assistant replies',
+    'cat.thinking': 'Thinking',
+    'cat.user': 'User messages',
+    'cat.other': 'Other',
+
+    // Subagent Activities
+    'act.read': 'Reading {target}',
+    'act.edit': 'Editing {target}',
+    'act.write': 'Writing {target}',
+    'act.command': 'Command: {target}',
+    'act.command_generic': 'Running command',
+    'act.send_report': 'Sending report to coordinator',
+    'act.search_web': 'Searching the web',
+    'act.browser': 'Inspecting UI in browser',
+    'act.tool': 'Tool: {target}',
+    'act.analyzing': 'Analyzing task…',
+    'act.stopped': 'Stopped',
+    'act.sent_report': 'Sent report to coordinator ✓',
+    'act.finished': 'Completed task ✓',
+    'act.last': 'Last: {text}',
+
+    // Charts
+    'chart.tokensUnit': 'tokens',
+    'chart.waffleAria': '10x10 context breakdown grid',
+    'chart.noTrend': 'Not enough turns yet to plot a trend.',
+    'chart.turn': 'Turn #{n}',
+    'chart.afterCompact': ' · after /compact',
+    'chart.speed': 'Speed',
+    'chart.noMeasure': 'no sample',
+    'chart.context': 'Context',
+    'chart.output': 'Output',
+    'chart.cost': 'Cost',
+    'chart.legendSpeed': 'Speed (tok/s)',
+    'chart.legendContext': 'Context (tok)',
+    'chart.legendCompact': 'Compaction (/compact)',
+    'chart.noBuckets': 'No data in the selected time range.',
+    'chart.avgPrefix': 'avg {val}',
+    'chart.activity': 'Activity',
+    'chart.total': 'Total',
+    'chart.input': 'Input',
+    'chart.cache': 'Cache',
+    'chart.legendCost': 'API Cost (equiv. USD)',
+    'chart.free': 'left',
+    'chart.noGantt': 'No timestamps available to plot parallel execution timeline.',
+    'chart.ganttAria': 'Subagent parallel execution timeline',
+    'chart.type': 'Type',
+    'chart.model': 'Model',
+    'chart.start': 'Start',
+    'chart.duration': 'Duration',
+    'chart.mainAgent': 'Main agent',
+    'chart.mainAssistant': 'Main assistant',
+    'chart.workShare': 'Work share: {pct}%',
+    'chart.leadsChat': 'Leading conversation',
+    'chart.helperN': 'Helper {n}',
+    'chart.subagentN': 'Subagent {n}',
+    'chart.status': 'Status',
+    'chart.step': 'Step',
+    'chart.workTime': 'Work time',
+    'chart.share': 'Share',
+    'chart.clickToInspect': 'Click to inspect',
+    'chart.tokens': 'Tokens',
+    'chart.savings': 'Savings',
+    'chart.avgTps': 'Avg TPS',
+    'chart.moreBelow': '+{n} more listed below',
+
+    // Basic Views
+    'basic.waitingRefresh': 'Waiting for refresh',
+    'basic.cacheMeta': 'Cached · {time}',
+    'basic.liveMeta': 'Live · {time}',
+    'basic.unknownModel': 'Unknown model',
+    'basic.backToMain': '← Back to main chat',
+    'basic.yourLimits': 'Your limits',
+    'basic.allLimits': 'All limits →',
+    'basic.quotaErrShort': 'Could not check limits right now. Open the "Limits" tab to retry.',
+    'basic.quotaNoActive': 'No limit data for the active assistant.',
+    'basic.limitDisabled': 'This limit is currently disabled.',
+    'basic.disabledWord': 'Disabled',
+    'basic.statusDisabled': 'Status: disabled',
+    'basic.remainingPct': 'Remaining: {pct}%',
+    'basic.noGroupLimits': 'No active limits in this group.',
+    'basic.whoWorks': 'Who is working now',
+    'basic.openTeam': 'Open team ({n}) →',
+    'basic.previewWave': 'Latest wave preview ({shown} of {total})',
+    'basic.clickCardNote': 'click any card to inspect work details',
+    'basic.helpersIntro': 'For larger tasks, the assistant can delegate work to helpers — you will see them live here.',
+    'basic.selectChatEmpty': 'Select a conversation above to see how the assistant is doing.',
+    'basic.chatHealth': 'Conversation health',
+    'basic.memory': 'memory',
+    'basic.heroTipTitle': 'Conversation memory health',
+    'basic.usedSpace': 'Space used: {pct}%',
+    'basic.volume': 'Volume: {pages}',
+    'basic.heroTipNote': 'More free space helps the assistant remember details accurately.',
+    'basic.compactDoneBanner': 'The assistant just refreshed conversation memory — everything is light and ready.',
+    'basic.compactWarnBanner': 'Type <strong>/compact</strong> in chat so the assistant can refresh memory and stay sharp.',
+    'basic.speedTipTitle': 'Assistant reply pace',
+    'basic.valueTipTitle': 'Estimated work value',
+    'basic.thisChat': 'This chat: {cost}',
+    'basic.savedByCache': 'Saved via memory cache: {val}',
+    'basic.valueTipNote': 'Approximate reference estimate — not an extra charge.',
+    'basic.turnsTipTitle': 'Replies in this conversation',
+    'basic.totalTime': 'Total time: {dur}',
+    'basic.pagesChipTip': 'Approximate conversation length expressed in pages of text.',
+    'basic.refreshedChip': 'Refreshed {n}×',
+    'basic.refreshedChipTip': 'Times conversation memory was summarized to keep answers accurate.',
+    'basic.timeChip': 'Time: {dur}',
+    'basic.kpiSpeed': 'Reply pace',
+    'basic.kpiValue': 'Estimated value',
+    'basic.kpiValueSub': 'Reference work value',
+    'basic.kpiTurns': 'Replies',
+    'basic.noActivityData': 'No activity data for the selected range.',
+    'basic.noModelsUsed': 'No models used in this range.',
+    'basic.responses': 'Replies',
+    'basic.period': 'Range: {range}',
+    'basic.overall': 'Total',
+    'basic.valuePeriodTip': 'Approximate value of work completed by the assistant in this period.',
+    'basic.favModel': 'Top model',
+    'basic.pctAllResponses': '{pct}% of all replies',
+    'basic.noData': 'No data',
+    'basic.assistantActivity': 'Assistant activity',
+    'basic.barNote': 'Taller bars represent heavier assistant workload during that period.',
+    'basic.noPeriodActivity': 'No activity recorded in this period yet.',
+    'basic.topModels': 'Most used models',
+    'basic.loadingLimits': 'Loading your limits…',
+    'basic.limitsRefreshErr': 'Failed to refresh limits ({err}). Please try again shortly.',
+    'basic.noAccountLimits': 'No limit information available for this account.',
+    'basic.noActiveReset': 'No active renewal window',
+    'basic.howLimitsWork': 'How do your limits work?',
+    'basic.howLimitsText': 'Your assistant uses two renewing pools: a shorter 5-hour window and a weekly pool. Once a pool runs low, it automatically refills at the reset time shown above.',
+
+    // Pro Views
+    'pro.statusLiveTitle': 'Agent is currently processing a turn',
+    'pro.statusStopTitle': 'Agent was stopped',
+    'pro.statusIdleTitle': 'Agent is waiting for the next task',
+    'pro.compactDrop': ' (down from <b>{pct}%</b>)',
+    'pro.compactAlertOk': 'Compacted (<b>/compact</b>){drop} — pre-turn estimate; exact measurement updates on next message.',
+    'pro.compactAlertCrit': 'Context exceeded <b>{pct}%</b> (85% critical threshold) — run <b>/compact</b> to preserve precision.',
+    'pro.compactAlertWarn': 'Context at <b>{pct}%</b> (72% warning threshold) — consider running <b>/compact</b>.',
+    'pro.newInput': 'New input',
+    'pro.newInputDesc': 'Uncached input tokens (full rate)',
+    'pro.cacheRead': 'Cache read',
+    'pro.cacheReadDesc': 'Tokens read from Prompt Cache (discounted rate)',
+    'pro.thinking': 'Thinking',
+    'pro.thinkingDesc': 'Internal model reasoning tokens',
+    'pro.response': 'Response',
+    'pro.responseDesc': 'Visible output response tokens',
+    'pro.ofSession': '{pct} of session',
+    'pro.latestWaveCount': 'Latest wave: {shown} of {total}',
+    'pro.totalWithSubs': 'Total: {tok} tok · {cost}',
+    'pro.agentTopology': 'Agent topology ({n})',
+    'pro.fullPanel': 'Full panel ({n}) →',
+    'pro.catShare': '{catPct} of category · {ctxPct} of context',
+    'pro.ctxShare': '{pct} of context',
+    'pro.ctxBreakdown': 'Context breakdown ({kind})',
+    'pro.exact': 'exact',
+    'pro.estimate': 'estimate',
+    'pro.catViewAria': 'Context breakdown view',
+    'pro.viewDonut': 'Donut',
+    'pro.viewBar': 'Bar',
+    'pro.viewGrid': '10×10',
+    'pro.step': 'Step #{n}',
+    'pro.recentTurns': 'Recent model turns',
+    'pro.newestFirst': 'newest first ({n})',
+    'pro.noTurns': 'No turns',
+    'pro.noConvData': 'No data for the selected conversation.',
+    'pro.backToRoot': '← Back to root agent',
+    'pro.sessionAvg': 'Session avg: {val}',
+    'pro.lastTurn': 'Last turn: {val}',
+    'pro.contextSub': 'context',
+    'pro.warnTickTip': 'Warning threshold: 72%\nConsider running /compact',
+    'pro.critTickTip': 'Critical threshold: 85%\nRun /compact immediately',
+    'pro.freeLabel': 'free:',
+    'pro.thresholdsNote': 'Thresholds: 72% warning · 85% /compact',
+    'pro.kpiTps': 'Speed (TPS)',
+    'pro.kpiTtft': 'Latency (TTFT)',
+    'pro.sessionAvgShort': 'Session avg: {val}',
+    'pro.kpiCost': 'Cost (API equiv.)',
+    'pro.sumTok': 'Total: {tok} tok',
+    'pro.noAnalytics': 'No analytics data available.',
+    'pro.costShare': 'Cost share: {pct}%',
+    'pro.requests': 'Requests',
+    'pro.chatFallback': 'Conversation',
+    'pro.turns': 'Turns',
+    'pro.apiCost': 'API Cost',
+    'pro.tokensRange': 'Tokens ({range})',
+    'pro.apiCostEq': 'API Cost (equiv.)',
+    'pro.avgSpeed': 'Avg speed',
+    'pro.modelBreakdown': 'Model breakdown',
+    'pro.thReq': 'Reqs',
+    'pro.thTokens': 'Tokens',
+    'pro.thCostUsd': 'Cost ($)',
+    'pro.recentChats': 'Recent conversations',
+    'pro.clickToOpen': 'click to open',
+    'pro.thChat': 'Conversation',
+    'pro.noChats': 'No conversations',
+    'pro.quotaErrPrefix': 'Failed to refresh limits: {err}',
+    'pro.quotaErrCached': ' (showing last cached snapshot).',
+    'pro.quotaNoData': 'No quota data available.',
+    'pro.cacheWord': 'Cached',
+    'pro.liveWord': 'Live',
+    'pro.quotaRulesTitle': 'Antigravity Quota Rules',
+    'pro.quotaRulesDesc': 'Models within each group share a 5-hour and weekly quota pool (usage scales with token cost). The 5h pool smooths burst load while the weekly pool reflects your plan.',
+
+    // Agents Panel View
+    'agents.liveCount': '{n} running live',
+    'agents.allReady': 'All finished ✓',
+    'agents.panelPro': 'Subagents panel',
+    'agents.panelBasic': 'Helper team',
+    'agents.subsLabel': 'Subagents',
+    'agents.helpersLabel': 'Helpers',
+    'agents.activeNow': 'Active now',
+    'agents.parallelWork': 'parallel execution',
+    'agents.allFinished': 'all completed',
+    'agents.teamUsage': 'Team usage',
+    'agents.teamUsageTip': 'Combined usage of all subagents\nTokens: {tok} ({tokShare}% of total)\nAPI Cost: {cost} ({costShare}% of total)',
+    'agents.estValueShort': 'Est. value',
+    'agents.estValueTip': 'Estimated value of work completed by helpers in this conversation.\nShare of total task: {share}%',
+    'agents.shareInline': 'Share: {pct}%',
+    'agents.filterAria': 'Filter agent list',
+    'agents.filterLatest': 'Latest wave',
+    'agents.filterActive': 'Active ({n})',
+    'agents.filterAll': 'All ({n})',
+    'agents.subFallback': 'Subagent',
+    'agents.helperFallback': 'Helper',
+    'agents.workingTask': 'Working on task…',
+    'agents.readyForMore': 'Ready for next task',
+    'agents.toolsShort': 'tools',
+    'agents.toolsFull': 'Tools',
+    'agents.task': 'Task',
+    'agents.clickOpenSession': 'Click to inspect session details',
+    'agents.previewLink': 'Inspect →',
+    'agents.lastStep': 'Last step',
+    'agents.clickInspectWork': 'Click to inspect work details',
+    'agents.workingAria': 'Running',
+    'agents.cacheSavings': 'Cache savings',
+    'agents.compareTitle': 'Subagent comparison',
+    'agents.clickRow': 'click a row',
+    'agents.thRole': 'Role',
+    'agents.thTools': 'Tools',
+    'agents.selectChatEmptyPro': 'Select a conversation above to inspect subagent activity.',
+    'agents.selectChatEmptyBasic': 'Select a conversation above to see your helper team.',
+    'agents.noneActive': 'None active',
+    'agents.emptyPro': 'This session has not spawned any subagents yet. When the coordinator delegates work, you will see live circuit topology, parallel Gantt timeline, tool counts, and costs here.',
+    'agents.emptyBasic': 'For larger tasks, the main assistant can call in helpers — they will appear here live with their current step.',
+    'agents.noneRunningNow': 'No agent is running right now — switch to Latest wave or All.',
+    'agents.waveTopology': 'Wave topology',
+    'agents.howSplit': 'How work is split',
+    'agents.ganttTitle': 'Execution timeline (Gantt)',
+    'agents.ganttSub': 'parallel work windows',
+
+    // Markdown report export
+    'md.title': '# Telemetry Report: {title}',
+    'md.sessionId': 'Session ID',
+    'md.model': 'Model',
+    'md.status': 'Status',
+    'md.duration': 'Duration',
+    'md.turns': 'Turns',
+    'md.context': 'Context',
+    'md.speed': 'Speed',
+    'md.speedVal': 'last {last} · avg {avg} · TTFT last {ttftLast} · avg {ttftAvg}',
+    'md.totalTokens': 'Total tokens',
+    'md.tokensBreakdown': 'input: {inp}, cache: {cache}, thinking: {think}, response: {resp}',
+    'md.promptCache': 'Prompt Cache',
+    'md.cacheVal': '{sess}% hit (last turn: {last}%) · savings {sav}',
+    'md.apiCost': 'API Cost (equiv.)',
+    'md.subagentsHead': '## Subagents ({n})',
+    'md.totalWithSubs': 'Total with subagents',
+    'md.tableHead': '| Agent | Model | Status | Turns | Tokens (share) | Cache | Cost (share) | Time |',
+    'md.footer': '_Generated by Internal DevTools v2.3 · {ts}_',
+  },
+};
+
+function t(key, vars) {
+  const table = DICT[currentLang] || DICT.en;
+  let str = Object.prototype.hasOwnProperty.call(table, key)
+    ? table[key]
+    : (Object.prototype.hasOwnProperty.call(DICT.en, key) ? DICT.en[key] : key);
+  if (vars && typeof vars === 'object') {
+    str = str.replace(/\{([A-Za-z0-9_]+)\}/g, (_m, k) => (vars[k] !== undefined && vars[k] !== null ? String(vars[k]) : ''));
+  }
+  return str;
+}
+
+    return { detectDefaultLang, getLang, setLang, getLocaleTag, plEn, t };
+  })();
+
   // --- ui/formatters.mjs ---
   const __fmt = (() => {
-// Pure formatting, localization, and human-friendly Polish copy helpers for Internal DevTools v2.0.
+// Pure formatting, localization, and human-friendly copy helpers for Internal DevTools v2.3.
 
+const { getLang, getLocaleTag, plEn, t } = __i18n;
 const RANGE_LABELS = {
   '24h': '24h',
   '7d': '7d',
@@ -32,7 +934,16 @@ const RANGE_LABELS = {
 };
 
 /**
- * Polish pluralization helper.
+ * Live localized range label helper.
+ * @param {string} range
+ * @returns {string}
+ */
+function rangeLabel(range) {
+  return range === 'all' ? t('range.all') : String(range || '');
+}
+
+/**
+ * Polish pluralization helper (kept exported for backwards compatibility).
  * @param {number} n
  * @param {string} one - singular form (1)
  * @param {string} few - paucal form (2-4, except 12-14)
@@ -108,10 +1019,12 @@ function fmtTps(v) {
 
 function fmtCountdownShort(iso, remainingPct) {
   if (!iso) {
-    return remainingPct !== null && remainingPct !== undefined && remainingPct < 100 ? 'aktywne okno' : 'pełny';
+    return remainingPct !== null && remainingPct !== undefined && remainingPct < 100
+      ? t('quota.activeWindow')
+      : t('quota.fullWord');
   }
   const diff = Date.parse(iso) - Date.now();
-  if (!Number.isFinite(diff) || diff <= 0) return 'wkrótce';
+  if (!Number.isFinite(diff) || diff <= 0) return t('quota.soon');
   const mins = Math.floor(diff / 60000);
   const days = Math.floor(mins / 1440);
   const hours = Math.floor((mins % 1440) / 60);
@@ -120,24 +1033,24 @@ function fmtCountdownShort(iso, remainingPct) {
   if (days > 0) parts.push(`${days}d`);
   if (hours > 0) parts.push(`${hours}h`);
   if (days === 0 && remMins > 0) parts.push(`${remMins}m`);
-  return `za ${parts.join(' ') || '<1m'}`;
+  return t('quota.inTime', { time: parts.join(' ') || '<1m' });
 }
 
 function fmtCountdownFull(iso, remainingPct) {
   if (!iso) {
     if (remainingPct !== null && remainingPct !== undefined && remainingPct < 100) {
-      return 'Brak czasu resetu z serwera';
+      return t('quota.noServerReset');
     }
-    return 'Pełny limit (brak aktywnego okna)';
+    return t('quota.fullNoWindow');
   }
   const short = fmtCountdownShort(iso, remainingPct);
-  const ts = new Date(iso).toLocaleString('pl-PL', {
+  const ts = new Date(iso).toLocaleString(getLocaleTag(), {
     month: 'short',
     day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
   });
-  return `Reset ${short} (${ts})`;
+  return t('quota.resetFull', { short, ts });
 }
 
 function gaugeColor(pct) {
@@ -158,25 +1071,145 @@ function quotaColor(remainingPct) {
 }
 
 function localizeBucketName(b) {
-  if (!b) return 'Limit';
-  if (b.window === '5h') return 'Limit 5-godzinny (pozostało)';
-  if (b.window === 'weekly') return 'Limit tygodniowy (pozostało)';
-  const raw = String(b.displayName || 'Limit');
-  if (/five\s*hour/i.test(raw)) return 'Limit 5-godzinny (pozostało)';
-  if (/weekly/i.test(raw)) return 'Limit tygodniowy (pozostało)';
+  if (!b) return t('quota.bucketDefault');
+  if (b.window === '5h') return t('quota.bucket5h');
+  if (b.window === 'weekly') return t('quota.bucketWeekly');
+  const raw = String(b.displayName || t('quota.bucketDefault'));
+  if (/five\s*hour/i.test(raw)) return t('quota.bucket5h');
+  if (/weekly/i.test(raw)) return t('quota.bucketWeekly');
   return raw;
 }
 
 function localizeGroupName(name) {
-  const raw = String(name || 'Modele');
-  if (/^gemini models$/i.test(raw)) return 'Modele Gemini';
-  if (/^claude and gpt models$/i.test(raw)) return 'Modele Claude i GPT';
+  const raw = String(name || t('quota.groupDefault'));
+  if (/^gemini models$/i.test(raw)) return t('quota.groupGemini');
+  if (/^claude and gpt models$/i.test(raw)) return t('quota.groupClaudeGpt');
   return raw;
 }
 
 function localizeGroupDesc(desc) {
   const raw = String(desc || '');
-  return raw.replace(/^Models within this group:\s*/i, 'Modele w tej grupie: ');
+  return raw.replace(/^Models within this group:\s*/i, t('quota.modelsInGroup'));
+}
+
+const KNOWN_CATEGORY_KEYS = new Set([
+  'system',
+  'tools_def',
+  'checkpoint',
+  'tool_results',
+  'tools',
+  'assistant',
+  'thinking',
+  'user',
+  'other',
+]);
+
+/**
+ * Localizes a context breakdown category label using its key.
+ * @param {{ key?: string, label?: string }} cat
+ * @returns {string}
+ */
+function localizeCategoryLabel(cat) {
+  if (!cat) return '';
+  const key = String(cat.key || '').trim();
+  const rawLabel = String(cat.label || '');
+  if (key === 'system') {
+    return /MCP/i.test(rawLabel) ? t('cat.systemEst') : t('cat.system');
+  }
+  if (KNOWN_CATEGORY_KEYS.has(key)) {
+    return t(`cat.${key}`);
+  }
+  return rawLabel;
+}
+
+function formatActivityKind(kind, target) {
+  switch (kind) {
+    case 'read':
+      return t('act.read', { target: target || '' });
+    case 'edit':
+      return t('act.edit', { target: target || '' });
+    case 'write':
+      return t('act.write', { target: target || '' });
+    case 'command':
+      return target ? t('act.command', { target }) : t('act.command_generic');
+    case 'command_generic':
+      return t('act.command_generic');
+    case 'send_report':
+      return t('act.send_report');
+    case 'search_web':
+      return t('act.search_web');
+    case 'browser':
+      return t('act.browser');
+    case 'tool':
+      return t('act.tool', { target: target || '' });
+    case 'analyzing':
+      return t('act.analyzing');
+    case 'stopped':
+      return t('act.stopped');
+    case 'sent_report':
+      return t('act.sent_report');
+    case 'finished':
+      return t('act.finished');
+    case 'text':
+      return String(target || '');
+    default:
+      return String(target || '');
+  }
+}
+
+function mapLegacyActivityString(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if (s === 'Analizuje interfejs w przeglądarce') return t('act.browser');
+  if (s === 'Wysłał raport do koordynatora ✓') return t('act.sent_report');
+  if (s === 'Wysyła raport do koordynatora') return t('act.send_report');
+  if (s === 'Przeszukuje sieć') return t('act.search_web');
+  if (s === 'Uruchamia polecenie') return t('act.command_generic');
+  if (s === 'Zakończył zadanie ✓') return t('act.finished');
+  if (s === 'Zatrzymany') return t('act.stopped');
+  if (s === 'Analizuje zadanie…') return t('act.analyzing');
+  if (s.startsWith('Ostatnio: ')) {
+    const inner = s.slice('Ostatnio: '.length).trim();
+    return t('act.last', { text: mapLegacyActivityString(inner) });
+  }
+  if (s.startsWith('Czyta ')) return t('act.read', { target: s.slice('Czyta '.length) });
+  if (s.startsWith('Edytuje ')) return t('act.edit', { target: s.slice('Edytuje '.length) });
+  if (s.startsWith('Zapisuje ')) return t('act.write', { target: s.slice('Zapisuje '.length) });
+  if (s.startsWith('Komenda: ')) return t('act.command', { target: s.slice('Komenda: '.length) });
+  if (s.startsWith('Narzędzie: ')) return t('act.tool', { target: s.slice('Narzędzie: '.length) });
+  return s;
+}
+
+/**
+ * Formats a subagent's current activity using structured activityMeta when available,
+ * with fallback mapping for older cached Polish strings.
+ * @param {object} subagent
+ * @returns {string}
+ */
+function formatSubagentActivity(subagent) {
+  if (!subagent) return '';
+  const meta = subagent.activityMeta;
+  if (meta && typeof meta === 'object' && meta.kind) {
+    if (meta.kind === 'text') return String(meta.target ?? '');
+    if (meta.kind === 'last') {
+      return t('act.last', { text: formatActivityKind(meta.subKind, meta.target) });
+    }
+    return formatActivityKind(meta.kind, meta.target);
+  }
+  return mapLegacyActivityString(subagent.currentActivity);
+}
+
+/**
+ * Localizes auto-generated default conversation titles like "Rozmowa abcd1234" in EN mode.
+ * @param {string} title
+ * @returns {string}
+ */
+function localizeConvTitle(title) {
+  const raw = String(title ?? '');
+  if (getLang() === 'en') {
+    return raw.replace(/^Rozmowa ([0-9a-f]{8})$/i, 'Chat $1');
+  }
+  return raw;
 }
 
 function pickRelevantQuotaGroup(groups, modelName) {
@@ -199,7 +1232,7 @@ function pickRelevantQuotaGroup(groups, modelName) {
 }
 
 /**
- * Plain-Polish context health summary (strictly zero technical jargon).
+ * Plain-language context health summary (strictly zero technical jargon).
  * @param {object} ctx - conversation.context object
  * @returns {{ badge: string, headline: string, advice: string, pagesLabel: string, tone: 'ok'|'info'|'warn'|'danger' }}
  */
@@ -208,17 +1241,23 @@ function humanContextCopy(ctx) {
   const used = Number(safe.used) || 0;
   const pct = Number(safe.pct) || 0;
   const pages = Math.max(1, Math.round(used / 550));
-  const pagesLabel = used <= 0 ? 'Nowa rozmowa' : `≈ ${pages} ${pl(pages, 'strona', 'strony', 'stron')} tekstu`;
+  const pagesLabel =
+    used <= 0
+      ? t('ctx.newChat')
+      : t('ctx.pages', {
+          n: pages,
+          unit: plEn(pages, 'strona', 'strony', 'stron', 'page', 'pages'),
+        });
 
   if (safe.compactedPending) {
     const before =
       safe.preCompactPct !== null && safe.preCompactPct !== undefined && Number.isFinite(Number(safe.preCompactPct))
-        ? ` (wcześniej ${Math.round(Number(safe.preCompactPct))}%)`
+        ? t('ctx.before', { pct: Math.round(Number(safe.preCompactPct)) })
         : '';
     return {
-      badge: 'Odświeżona',
-      headline: 'Pamięć właśnie odświeżona',
-      advice: `Starsza część rozmowy została zwięźle streszczona${before}, więc możecie spokojnie kontynuować wątek.`,
+      badge: t('ctx.refreshed.badge'),
+      headline: t('ctx.refreshed.head'),
+      advice: t('ctx.refreshed.advice', { before }),
       pagesLabel,
       tone: 'info',
     };
@@ -226,9 +1265,9 @@ function humanContextCopy(ctx) {
 
   if (pct >= 85) {
     return {
-      badge: 'Prawie pełna',
-      headline: 'Rozmowa jest już bardzo długa',
-      advice: 'Aby asystent nadal odpowiadał trafnie i szybko, najlepiej dokończyć temat i otworzyć nową rozmowę.',
+      badge: t('ctx.almostFull.badge'),
+      headline: t('ctx.almostFull.head'),
+      advice: t('ctx.almostFull.advice'),
       pagesLabel,
       tone: 'danger',
     };
@@ -236,9 +1275,9 @@ function humanContextCopy(ctx) {
 
   if (pct >= 72) {
     return {
-      badge: 'Zapełnia się',
-      headline: 'W pamięci robi się coraz ciaśniej',
-      advice: 'Wszystko działa dobrze, ale przy kolejnym dużym zadaniu warto rozważyć nową rozmowę.',
+      badge: t('ctx.filling.badge'),
+      headline: t('ctx.filling.head'),
+      advice: t('ctx.filling.advice'),
       pagesLabel,
       tone: 'warn',
     };
@@ -246,25 +1285,25 @@ function humanContextCopy(ctx) {
 
   if (pct >= 40) {
     return {
-      badge: 'W normie',
-      headline: 'Swobodna przestrzeń do pracy',
-      advice: 'Asystent dobrze pamięta przebieg rozmowy i ma jeszcze sporo miejsca na nowe pytania.',
+      badge: t('ctx.normal.badge'),
+      headline: t('ctx.normal.head'),
+      advice: t('ctx.normal.advice'),
       pagesLabel,
       tone: 'info',
     };
   }
 
   return {
-    badge: 'Dużo miejsca',
-    headline: 'Świeża i lekka rozmowa',
-    advice: 'Możesz śmiało zadawać kolejne pytania i dodawać materiały bez obaw o utratę wątku.',
+    badge: t('ctx.plenty.badge'),
+    headline: t('ctx.plenty.head'),
+    advice: t('ctx.plenty.advice'),
     pagesLabel,
     tone: 'ok',
   };
 }
 
 /**
- * Plain-Polish responsiveness description (strictly zero technical jargon).
+ * Plain-language responsiveness description (strictly zero technical jargon).
  * @param {object} speed - conversation.speed object
  * @returns {{ label: string, detail: string, tone: 'ok'|'info'|'warn' }}
  */
@@ -275,84 +1314,87 @@ function humanSpeedCopy(speed) {
   const startNote =
     ttft !== null && ttft !== undefined && Number.isFinite(Number(ttft))
       ? Number(ttft) < 1.5
-        ? ' Zaczyna odpowiadać niemal od razu.'
-        : ` Pierwsze słowa pojawiają się po ok. ${Math.max(1, Math.round(Number(ttft)))} s.`
+        ? t('speed.startFast')
+        : t('speed.startSec', { sec: Math.max(1, Math.round(Number(ttft))) })
       : '';
 
   if (!Number.isFinite(tps) || tps <= 0) {
     return {
-      label: 'Czeka na start',
-      detail: 'Wyślij wiadomość, aby zobaczyć tempo odpowiedzi.',
+      label: t('speed.waiting.label'),
+      detail: t('speed.waiting.detail'),
       tone: 'info',
     };
   }
 
   if (tps >= 60) {
     return {
-      label: 'Błyskawiczny',
-      detail: `Tekst pojawia się wyjątkowo płynnie.${startNote}`,
+      label: t('speed.blazing.label'),
+      detail: t('speed.blazing.detail', { start: startNote }),
       tone: 'ok',
     };
   }
 
   if (tps >= 28) {
     return {
-      label: 'Szybki',
-      detail: `Wygodne, sprawne tempo odpowiadania.${startNote}`,
+      label: t('speed.fast.label'),
+      detail: t('speed.fast.detail', { start: startNote }),
       tone: 'ok',
     };
   }
 
   if (tps >= 12) {
     return {
-      label: 'Spokojny',
-      detail: `Stabilne tempo — asystent starannie układa odpowiedź.${startNote}`,
+      label: t('speed.steady.label'),
+      detail: t('speed.steady.detail', { start: startNote }),
       tone: 'info',
     };
   }
 
   return {
-    label: 'Głębokie myślenie',
-    detail: `Chwila namysłu przy bardziej złożonym zadaniu.${startNote}`,
+    label: t('speed.deep.label'),
+    detail: t('speed.deep.detail', { start: startNote }),
     tone: 'warn',
   };
 }
 
 /**
- * Plain-Polish quota status sentence.
+ * Plain-language quota status sentence.
  * @param {number|null|undefined} remainingPct
  * @param {string|null|undefined} resetTime
  * @returns {string}
  */
 function humanQuotaCopy(remainingPct, resetTime) {
   if (remainingPct === null || remainingPct === undefined || !Number.isFinite(Number(remainingPct))) {
-    return 'Brak danych o limicie.';
+    return t('quota.noData');
   }
   const pct = Math.max(0, Math.min(100, Math.round(Number(remainingPct))));
   const when = resetTime ? fmtCountdownShort(resetTime, pct) : '';
-  const resetSuffix = when && when !== 'pełny' && when !== 'aktywne okno' ? ` — odnowi się ${when}` : '';
+  const resetSuffix =
+    when && when !== t('quota.fullWord') && when !== t('quota.activeWindow')
+      ? t('quota.renewsSuffix', { when })
+      : '';
 
-  if (pct >= 99) return 'Pełny zapas';
-  if (pct >= 65) return `Duży zapas (${pct}% wolne)${resetSuffix}`;
-  if (pct >= 40) return `Została ok. połowa (${pct}%)${resetSuffix}`;
-  if (pct > 20) return `Mniej niż połowa (${pct}%)${resetSuffix}`;
-  if (pct > 0) return `Prawie wyczerpany (${pct}%)${resetSuffix}`;
-  return `Limit chwilowo wyczerpany${resetSuffix}`;
+  if (pct >= 99) return t('quota.full');
+  if (pct >= 65) return t('quota.high', { pct, suffix: resetSuffix });
+  if (pct >= 40) return t('quota.half', { pct, suffix: resetSuffix });
+  if (pct > 20) return t('quota.low', { pct, suffix: resetSuffix });
+  if (pct > 0) return t('quota.critical', { pct, suffix: resetSuffix });
+  return t('quota.exhausted', { suffix: resetSuffix });
 }
 
 /**
- * Plain-Polish live agent status badge metadata.
+ * Plain-language live agent status badge metadata.
  * @param {string} status - 'running' | 'idle' | 'killed' | 'done'
  * @returns {{ label: string, tone: 'live'|'done'|'idle' }}
  */
 function humanStatusCopy(status) {
-  if (status === 'running') return { label: 'Pracuje teraz…', tone: 'live' };
-  if (status === 'killed' || status === 'done') return { label: 'Zakończył ✓', tone: 'done' };
-  return { label: 'Gotowy', tone: 'idle' };
+  if (status === 'running') return { label: t('status.working'), tone: 'live' };
+  if (status === 'killed' || status === 'done') return { label: t('status.done'), tone: 'done' };
+  return { label: t('status.ready'), tone: 'idle' };
 }
 
 /**
- * Display metadata (Polish label, color variable, inline 13x13 SVG icon) for subagent types.
+ * Display metadata (localized label, color variable, inline 13x13 SVG icon) for subagent types.
  * @param {string} agentType
  * @returns {{ key: string, label: string, shortLabel: string, color: string, iconSvg: string }}
  */
@@ -363,7 +1405,7 @@ function agentTypeMeta(agentType) {
   if (key === 'research') {
     return {
       key: 'research',
-      label: 'Audyt / Research',
+      label: t('agentType.research'),
       shortLabel: 'Research',
       color: 'var(--info)',
       iconSvg:
@@ -374,7 +1416,7 @@ function agentTypeMeta(agentType) {
   if (key === 'browser') {
     return {
       key: 'browser',
-      label: 'Przeglądarka',
+      label: t('agentType.browser'),
       shortLabel: 'Browser',
       color: 'var(--violet)',
       iconSvg:
@@ -385,7 +1427,7 @@ function agentTypeMeta(agentType) {
   if (key === 'self') {
     return {
       key: 'self',
-      label: 'Agent',
+      label: t('agentType.self'),
       shortLabel: 'Agent',
       color: 'var(--ok)',
       iconSvg:
@@ -395,7 +1437,7 @@ function agentTypeMeta(agentType) {
 
   return {
     key: key || 'default',
-    label: 'Wykonawca',
+    label: t('agentType.default'),
     shortLabel: raw || 'Agent',
     color: 'var(--brand-accent)',
     iconSvg:
@@ -417,55 +1459,70 @@ function buildSessionMarkdownReport(conv) {
   const tree = c.agentTree || {};
   const subs = Array.isArray(tree.subagents) ? tree.subagents : [];
 
-  const title = c.title || 'Bez tytułu';
+  const title = c.title ? localizeConvTitle(c.title) : t('picker.untitled');
   const ctxPct = Number.isFinite(Number(ctx.pct)) ? `${Number(ctx.pct).toFixed(1)}%` : '—';
   const compactPart = Number(ctx.compactionCount) > 0 ? ` (${ctx.compactionCount}× compact)` : '';
 
   const lines = [
-    `# Raport telemetrii: ${title}`,
+    t('md.title', { title }),
     '',
-    `- **ID sesji:** \`${c.id || '—'}\``,
-    `- **Model:** ${c.model || '—'}`,
-    `- **Status:** ${c.status || 'idle'} · **Czas trwania:** ${fmtDuration(c.durationSec)}`,
-    `- **Tury:** ${c.turns ?? 0}`,
-    `- **Kontekst:** ${fmtNum(ctx.used)} / ${fmtNum(ctx.max)} (${ctxPct})${compactPart}`,
-    `- **Prędkość:** ostatnia ${fmtTps(spd.lastTps)} · śr. ${fmtTps(spd.avgTps)} · TTFT ostatni ${fmtSec(spd.lastTtftSec)} · śr. ${fmtSec(spd.avgTtftSec)}`,
-    `- **Tokeny łącznie:** ${fmtNum(tok.total)} (wejście: ${fmtNum(tok.inputUncached)}, cache: ${fmtNum(tok.cacheRead)}, thinking: ${fmtNum(tok.thinking)}, odpowiedź: ${fmtNum(tok.response)})`,
-    `- **Prompt Cache:** ${cache.sessionRatePct ?? 0}% hit (ostatnia tura: ${cache.lastRatePct ?? 0}%) · oszczędność ${fmtUsd(cache.savingsUsd)}`,
-    `- **Koszt API (ekw.):** ${fmtUsd(c.costUsd)}`,
+    `- **${t('md.sessionId')}:** \`${c.id || '—'}\``,
+    `- **${t('md.model')}:** ${c.model || '—'}`,
+    `- **${t('md.status')}:** ${c.status || 'idle'} · **${t('md.duration')}:** ${fmtDuration(c.durationSec)}`,
+    `- **${t('md.turns')}:** ${c.turns ?? 0}`,
+    `- **${t('md.context')}:** ${fmtNum(ctx.used)} / ${fmtNum(ctx.max)} (${ctxPct})${compactPart}`,
+    `- **${t('md.speed')}:** ${t('md.speedVal', {
+      last: fmtTps(spd.lastTps),
+      avg: fmtTps(spd.avgTps),
+      ttftLast: fmtSec(spd.lastTtftSec),
+      ttftAvg: fmtSec(spd.avgTtftSec),
+    })}`,
+    `- **${t('md.totalTokens')}:** ${fmtNum(tok.total)} (${t('md.tokensBreakdown', {
+      inp: fmtNum(tok.inputUncached),
+      cache: fmtNum(tok.cacheRead),
+      think: fmtNum(tok.thinking),
+      resp: fmtNum(tok.response),
+    })})`,
+    `- **${t('md.promptCache')}:** ${t('md.cacheVal', {
+      sess: cache.sessionRatePct ?? 0,
+      last: cache.lastRatePct ?? 0,
+      sav: fmtUsd(cache.savingsUsd),
+    })}`,
+    `- **${t('md.apiCost')}:** ${fmtUsd(c.costUsd)}`,
   ];
 
   if (subs.length > 0) {
     lines.push(
       '',
-      `## Subagenci (${subs.length})`,
+      t('md.subagentsHead', { n: subs.length }),
       '',
-      `- **Łącznie z subagentami:** ${fmtNum(tree.totalTokensWithSubagents)} tok · ${fmtUsd(tree.totalCostWithSubagents)}`,
+      `- **${t('md.totalWithSubs')}:** ${fmtNum(tree.totalTokensWithSubagents)} tok · ${fmtUsd(tree.totalCostWithSubagents)}`,
       '',
-      '| Agent | Model | Status | Tury | Tokeny (udział) | Cache | Koszt (udział) | Czas |',
+      t('md.tableHead'),
       '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |',
     );
     for (const s of subs) {
-      const safeTitle = String(s.title || 'Subagent').replace(/\|/g, '/');
+      const safeTitle = String(s.title ? localizeConvTitle(s.title) : t('agents.subFallback')).replace(/\|/g, '/');
       lines.push(
         `| ${safeTitle} | ${s.model || '—'} | ${s.status || 'idle'} | ${s.turns ?? 0} | ${fmtNum(s.totalTokens)} (${s.tokenSharePct ?? 0}%) | ${s.cacheRatePct ?? 0}% | ${fmtUsd(s.costUsd)} (${s.costSharePct ?? 0}%) | ${fmtDuration(s.durationSec)} |`,
       );
     }
   }
 
-  lines.push('', `_Wygenerowano przez Internal DevTools v2.0 · ${new Date().toLocaleString('pl-PL')}_`);
+  lines.push('', t('md.footer', { ts: new Date().toLocaleString(getLocaleTag()) }));
   return lines.join('\n');
 }
 
-    return { pl, esc, fmtNum, fmtUsd, fmtSec, fmtDuration, fmtTps, fmtCountdownShort, fmtCountdownFull, gaugeColor, quotaColor, localizeBucketName, localizeGroupName, localizeGroupDesc, pickRelevantQuotaGroup, humanContextCopy, humanSpeedCopy, humanQuotaCopy, humanStatusCopy, agentTypeMeta, buildSessionMarkdownReport, RANGE_LABELS };
+    return { rangeLabel, pl, esc, fmtNum, fmtUsd, fmtSec, fmtDuration, fmtTps, fmtCountdownShort, fmtCountdownFull, gaugeColor, quotaColor, localizeBucketName, localizeGroupName, localizeGroupDesc, localizeCategoryLabel, formatSubagentActivity, localizeConvTitle, pickRelevantQuotaGroup, humanContextCopy, humanSpeedCopy, humanQuotaCopy, humanStatusCopy, agentTypeMeta, buildSessionMarkdownReport, RANGE_LABELS };
   })();
 
   // --- ui/charts.mjs ---
   const __charts = (() => {
-// Zero-dependency SVG/HTML data visualization renderers for Internal DevTools v2.0.
+// Zero-dependency SVG/HTML data visualization renderers for Internal DevTools v2.3.
 // All dynamic strings are escaped via esc(), and all tooltips use '\n' separators inside data-tip.
 
-const { agentTypeMeta, esc, fmtDuration, fmtNum, fmtSec, fmtTps, fmtUsd, humanStatusCopy, pl } = __fmt;
+const { getLocaleTag, plEn, t } = __i18n;
+const { agentTypeMeta, esc, fmtDuration, fmtNum, fmtSec, fmtTps, fmtUsd, formatSubagentActivity, humanStatusCopy, localizeCategoryLabel, localizeConvTitle } = __fmt;
 let _svgUid = 0;
 function nextUid(prefix) {
   _svgUid = (_svgUid + 1) % 1000000;
@@ -709,7 +1766,7 @@ function renderContextDonut(categories, totalTokens) {
         </svg>
         <div class="donut-center">
           <strong class="mono">0</strong>
-          <span>tokenów</span>
+          <span>${esc(t('chart.tokensUnit'))}</span>
         </div>
       </div>
     `;
@@ -719,13 +1776,14 @@ function renderContextDonut(categories, totalTokens) {
   const segs = cats
     .map((c) => {
       const val = Number(c.tokens);
+      const label = localizeCategoryLabel(c);
       const frac = val / denom;
       const rawLen = frac * circ;
       const segLen = Math.max(cats.length > 1 ? 1.5 : 0, rawLen - gap);
       const offset = -accLen;
       accLen += rawLen;
       const pct = Math.round(frac * 1000) / 10;
-      const tip = `${c.label}\n${fmtNum(val)} tok · ${pct}%`;
+      const tip = `${label}\n${fmtNum(val)} tok · ${pct}%`;
       return `<circle class="hover-pt donut-seg" cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${esc(c.color || 'var(--brand-accent)')}" stroke-width="${strokeW}" stroke-dasharray="${segLen.toFixed(2)} ${circ.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}" transform="rotate(-90 ${cx} ${cy})" data-tip="${esc(tip)}" />`;
     })
     .join('');
@@ -733,11 +1791,12 @@ function renderContextDonut(categories, totalTokens) {
   const legend = cats
     .map((c) => {
       const val = Number(c.tokens);
+      const label = localizeCategoryLabel(c);
       const pct = Math.round((val / denom) * 1000) / 10;
       return `
-        <span class="legend-item hover-pt" data-tip-color="${esc(c.color || 'var(--brand-accent)')}" data-tip="${esc(`${c.label}\n${fmtNum(val)} tok · ${pct}%`)}">
+        <span class="legend-item hover-pt" data-tip-color="${esc(c.color || 'var(--brand-accent)')}" data-tip="${esc(`${label}\n${fmtNum(val)} tok · ${pct}%`)}">
           <span class="swatch" style="background:${esc(c.color || 'var(--brand-accent)')}"></span>
-          <span>${esc(c.label)}</span>
+          <span>${esc(label)}</span>
           <b class="mono">${pct}%</b>
         </span>
       `;
@@ -752,7 +1811,7 @@ function renderContextDonut(categories, totalTokens) {
       </svg>
       <div class="donut-center">
         <strong class="mono">${esc(fmtNum(denom))}</strong>
-        <span>tokenów</span>
+        <span>${esc(t('chart.tokensUnit'))}</span>
       </div>
     </div>
     <div class="legend">${legend}</div>
@@ -771,7 +1830,8 @@ function renderWaffleGrid(categories) {
 
   const cells = [];
   for (const cat of apportioned) {
-    const tip = `${cat.label}\n${fmtNum(cat.tokens)} tok · ${cat.pct}% (${cat.cells}/100)`;
+    const label = localizeCategoryLabel(cat);
+    const tip = `${label}\n${fmtNum(cat.tokens)} tok · ${cat.pct}% (${cat.cells}/100)`;
     for (let i = 0; i < cat.cells; i++) {
       cells.push(
         `<div class="grid-cell hover-pt" style="background:${esc(cat.color || 'var(--brand-accent)')}" data-tip="${esc(tip)}"></div>`,
@@ -783,19 +1843,20 @@ function renderWaffleGrid(categories) {
   }
 
   const legend = apportioned
-    .map(
-      (cat) => `
-      <span class="legend-item hover-pt" data-tip-color="${esc(cat.color || 'var(--brand-accent)')}" data-tip="${esc(`${cat.label}\n${fmtNum(cat.tokens)} tok · ${cat.pct}%`)}">
+    .map((cat) => {
+      const label = localizeCategoryLabel(cat);
+      return `
+      <span class="legend-item hover-pt" data-tip-color="${esc(cat.color || 'var(--brand-accent)')}" data-tip="${esc(`${label}\n${fmtNum(cat.tokens)} tok · ${cat.pct}%`)}">
         <span class="swatch" style="background:${esc(cat.color || 'var(--brand-accent)')}"></span>
-        <span>${esc(cat.label)}</span>
+        <span>${esc(label)}</span>
         <b class="mono">${cat.cells}%</b>
       </span>
-    `,
-    )
+    `;
+    })
     .join('');
 
   return `
-    <div class="grid-10x10" role="img" aria-label="Siatka 10x10 podziału kontekstu">${cells.slice(0, 100).join('')}</div>
+    <div class="grid-10x10" role="img" aria-label="${esc(t('chart.waffleAria'))}">${cells.slice(0, 100).join('')}</div>
     <div class="legend">${legend}</div>
   `;
 }
@@ -807,7 +1868,7 @@ function renderWaffleGrid(categories) {
 function renderSmoothTrendChart(series) {
   const data = Array.isArray(series) ? series : [];
   if (!data.length) {
-    return '<div class="empty-state">Brak wystarczającej liczby tur do narysowania trendu.</div>';
+    return `<div class="empty-state">${esc(t('chart.noTrend'))}</div>`;
   }
 
   const W = 560;
@@ -950,12 +2011,12 @@ function renderSmoothTrendChart(series) {
       const tps = tpsVals[i];
       const y = tps !== null ? yTps(tps) : ctxVals[i] !== null ? yCtx(ctxVals[i]) : baseY;
       const tipLines = [
-        `Tura #${s?.turn ?? i + 1}${s?.compactedBefore ? ' · po /compact' : ''}`,
-        `Prędkość: ${tps !== null ? fmtTps(tps) : 'brak pomiaru'}`,
+        `${t('chart.turn', { n: s?.turn ?? i + 1 })}${s?.compactedBefore ? t('chart.afterCompact') : ''}`,
+        `${t('chart.speed')}: ${tps !== null ? fmtTps(tps) : t('chart.noMeasure')}`,
         `TTFT: ${fmtSec(s?.ttftSec)}`,
-        `Kontekst: ${fmtNum(s?.contextUsed)} tok`,
-        `Wyjście: ${fmtNum(s?.outputTokens)} tok`,
-        `Koszt: ${fmtUsd(s?.cost)}`,
+        `${t('chart.context')}: ${fmtNum(s?.contextUsed)} tok`,
+        `${t('chart.output')}: ${fmtNum(s?.outputTokens)} tok`,
+        `${t('chart.cost')}: ${fmtUsd(s?.cost)}`,
       ];
       const dot =
         tps !== null
@@ -989,9 +2050,9 @@ function renderSmoothTrendChart(series) {
       </svg>
     </div>
     <div class="legend">
-      <span class="legend-item"><span class="swatch" style="background:var(--info)"></span>Prędkość (tok/s)</span>
-      <span class="legend-item"><span class="swatch" style="background:var(--violet)"></span>Kontekst (tok)</span>
-      ${hasCompact ? '<span class="legend-item"><span class="swatch" style="background:var(--warn)"></span>Kompaktowanie (/compact)</span>' : ''}
+      <span class="legend-item"><span class="swatch" style="background:var(--info)"></span>${esc(t('chart.legendSpeed'))}</span>
+      <span class="legend-item"><span class="swatch" style="background:var(--violet)"></span>${esc(t('chart.legendContext'))}</span>
+      ${hasCompact ? `<span class="legend-item"><span class="swatch" style="background:var(--warn)"></span>${esc(t('chart.legendCompact'))}</span>` : ''}
     </div>
   `;
 }
@@ -1004,7 +2065,7 @@ function renderSmoothTrendChart(series) {
 function renderStackedBarChart(buckets, metric = 'tokens') {
   const list = Array.isArray(buckets) ? buckets : [];
   if (!list.length) {
-    return '<div class="empty-state">Brak danych w wybranym zakresie czasu.</div>';
+    return `<div class="empty-state">${esc(t('chart.noBuckets'))}</div>`;
   }
 
   const isCost = metric === 'cost';
@@ -1056,7 +2117,7 @@ function renderStackedBarChart(buckets, metric = 'tokens') {
     const avg = sumCost / n;
     if (avg > 0) {
       const yAvg = yAt(avg);
-      const avgText = `śr. ${fmtUsd(avg)}`;
+      const avgText = t('chart.avgPrefix', { val: fmtUsd(avg) });
       const pillW = Math.max(46, avgText.length * 5.6 + 10);
       const pillH = 14;
       const pillX = W - padR - pillW;
@@ -1076,13 +2137,13 @@ function renderStackedBarChart(buckets, metric = 'tokens') {
       const slotX = padL + i * slot;
       const x = slotX + barGap / 2;
       const reqCount = Number(b?.requests) || 0;
-      const reqLabel = `${reqCount} ${pl(reqCount, 'zapytanie', 'zapytania', 'zapytań')}`;
+      const reqLabel = `${reqCount} ${plEn(reqCount, 'zapytanie', 'zapytania', 'zapytań', 'request', 'requests')}`;
 
       if (isCost) {
         const c = Math.max(0, Number(b?.cost) || 0);
         const h = c > 0 ? Math.max(1.5, baseY - yAt(c)) : 0;
         const y = baseY - h;
-        const tip = `${b?.label || b?.key || ''}\nKoszt: ${fmtUsd(c)}\nAktywność: ${reqLabel}`;
+        const tip = `${b?.label || b?.key || ''}\n${t('chart.cost')}: ${fmtUsd(c)}\n${t('chart.activity')}: ${reqLabel}`;
         return `
           ${h > 0 ? `<rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${barW.toFixed(2)}" height="${h.toFixed(2)}" rx="${rx}" fill="var(--violet)" opacity="0.9" />` : ''}
           <rect class="hover-pt" x="${slotX.toFixed(2)}" y="${padT}" width="${slot.toFixed(2)}" height="${plotH}" fill="transparent" data-tip-color="var(--violet)" data-tip="${esc(tip)}" />
@@ -1115,11 +2176,11 @@ function renderStackedBarChart(buckets, metric = 'tokens') {
 
       const tip = [
         b?.label || b?.key || '',
-        `Razem: ${fmtNum(total)} tok`,
-        `Wejście: ${fmtNum(inp)}`,
-        `Cache: ${fmtNum(cache)}`,
-        `Wyjście: ${fmtNum(out)}`,
-        `Koszt: ${fmtUsd(b?.cost)}`,
+        `${t('chart.total')}: ${fmtNum(total)} tok`,
+        `${t('chart.input')}: ${fmtNum(inp)}`,
+        `${t('chart.cache')}: ${fmtNum(cache)}`,
+        `${t('chart.output')}: ${fmtNum(out)}`,
+        `${t('chart.cost')}: ${fmtUsd(b?.cost)}`,
         reqLabel,
       ].join('\n');
 
@@ -1153,11 +2214,11 @@ function renderStackedBarChart(buckets, metric = 'tokens') {
     .join('');
 
   const legend = isCost
-    ? `<div class="legend"><span class="legend-item"><span class="swatch" style="background:var(--violet)"></span>Koszt API (ekw. USD)</span></div>`
+    ? `<div class="legend"><span class="legend-item"><span class="swatch" style="background:var(--violet)"></span>${esc(t('chart.legendCost'))}</span></div>`
     : `<div class="legend">
-        <span class="legend-item"><span class="swatch" style="background:var(--brand-accent)"></span>Wejście</span>
-        <span class="legend-item"><span class="swatch" style="background:var(--ok)"></span>Cache</span>
-        <span class="legend-item"><span class="swatch" style="background:var(--info)"></span>Wyjście</span>
+        <span class="legend-item"><span class="swatch" style="background:var(--brand-accent)"></span>${esc(t('chart.input'))}</span>
+        <span class="legend-item"><span class="swatch" style="background:var(--ok)"></span>${esc(t('chart.cache'))}</span>
+        <span class="legend-item"><span class="swatch" style="background:var(--info)"></span>${esc(t('chart.output'))}</span>
       </div>`;
 
   return `
@@ -1208,7 +2269,7 @@ function renderQuotaDonut({
         </svg>
         <div class="donut-center">
           <strong class="mono" style="color:${esc(drawColor)}">${esc(centerLabel)}</strong>
-          ${hasVal ? '<span>wolne</span>' : ''}
+          ${hasVal ? `<span>${esc(t('chart.free'))}</span>` : ''}
         </div>
       </div>
       ${title ? `<div class="quota-donut-title">${esc(title)}</div>` : ''}
@@ -1234,7 +2295,7 @@ function statusPillHtml(status, mode) {
 
 function fmtTimeShort(ms) {
   if (!Number.isFinite(ms)) return '—';
-  return new Date(ms).toLocaleTimeString('pl-PL', {
+  return new Date(ms).toLocaleTimeString(getLocaleTag(), {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
@@ -1270,7 +2331,7 @@ function renderAgentTimelineGantt(subagents) {
     .sort((a, b) => a.startMs - b.startMs || a.idx - b.idx);
 
   if (!entries.length) {
-    return '<div class="empty-state">Brak znaczników czasu do narysowania osi równoległego wykonania.</div>';
+    return `<div class="empty-state">${esc(t('chart.noGantt'))}</div>`;
   }
 
   const minStart = Math.min(...entries.map((e) => e.startMs));
@@ -1283,7 +2344,7 @@ function renderAgentTimelineGantt(subagents) {
   const rowsHtml = entries
     .map(({ s, idx, startMs, endMs, isRunning }) => {
       const meta = agentTypeMeta(s?.agentType);
-      const roleTitle = s?.title ? String(s.title) : `Subagent ${idx + 1}`;
+      const roleTitle = s?.title ? localizeConvTitle(s.title) : t('chart.subagentN', { n: idx + 1 });
       const rawLeftPct = ((startMs - minStart) / spanMs) * 100;
       const rawWidthPct = ((endMs - startMs) / spanMs) * 100;
       const widthPct = Math.min(100, Math.max(3, rawWidthPct));
@@ -1299,16 +2360,16 @@ function renderAgentTimelineGantt(subagents) {
         ? fmtDuration(s.durationSec)
         : fmtDuration(Math.max(0, (endMs - startMs) / 1000));
 
-      const activity = s?.currentActivity ? String(s.currentActivity).trim() : '';
+      const activity = formatSubagentActivity(s).trim();
       const costText = fmtUsd(s?.costUsd);
       const tipLines = [
         roleTitle,
-        `Typ: ${meta.label}`,
-        `Model: ${s?.model || '—'}`,
-        `Start: ${fmtTimeShort(startMs)}`,
-        `Czas: ${durText}${isRunning ? ' (live)' : ''}`,
-        activity ? `Aktywność: ${activity}` : '',
-        `Koszt: ${costText}`,
+        `${t('chart.type')}: ${meta.label}`,
+        `${t('chart.model')}: ${s?.model || '—'}`,
+        `${t('chart.start')}: ${fmtTimeShort(startMs)}`,
+        `${t('chart.duration')}: ${durText}${isRunning ? ' (live)' : ''}`,
+        activity ? `${t('chart.activity')}: ${activity}` : '',
+        `${t('chart.cost')}: ${costText}`,
       ].filter(Boolean);
 
       return `
@@ -1327,7 +2388,7 @@ function renderAgentTimelineGantt(subagents) {
     .join('');
 
   return `
-    <div class="gantt-wrap" role="region" aria-label="Oś czasu równoległego wykonania subagentów">
+    <div class="gantt-wrap" role="region" aria-label="${esc(t('chart.ganttAria'))}">
       <div class="gantt-axis">
         <span></span>
         <div class="gantt-axis-ticks mono">
@@ -1365,13 +2426,17 @@ function renderAgentTopology({
 
   const rootStatus = root.status || 'idle';
   const rootShare = Math.max(0, Math.min(100, Number(root.tokenSharePct ?? root.sharePct ?? 100) || 0));
-  const rootTitle = isPro ? root.title || 'Główny agent' : 'Główny asystent';
+  const rootTitle = isPro
+    ? (root.title ? localizeConvTitle(root.title) : t('chart.mainAgent'))
+    : t('chart.mainAssistant');
   const rootDur = root.durationSec !== null && root.durationSec !== undefined ? fmtDuration(root.durationSec) : '';
 
   const rootMeta = isPro
     ? [
         root.model ? esc(root.model) : '',
-        Number.isFinite(Number(root.turns)) ? `${esc(root.turns)} ${pl(root.turns, 'tura', 'tury', 'tur')}` : '',
+        Number.isFinite(Number(root.turns))
+          ? `${esc(root.turns)} ${plEn(root.turns, 'tura', 'tury', 'tur', 'turn', 'turns')}`
+          : '',
         `${esc(Math.round(rootShare))}% tok`,
         root.costUsd !== undefined ? esc(fmtUsd(root.costUsd)) : '',
         rootDur && rootDur !== '—' ? esc(rootDur) : '',
@@ -1379,8 +2444,8 @@ function renderAgentTopology({
         .filter(Boolean)
         .join(' · ')
     : [
-        rootDur && rootDur !== '—' ? `Czas: ${esc(rootDur)}` : '',
-        subs.length > 0 ? `Udział pracy: ${esc(Math.round(rootShare))}%` : 'Prowadzi rozmowę',
+        rootDur && rootDur !== '—' ? `${esc(t('chart.duration'))}: ${esc(rootDur)}` : '',
+        subs.length > 0 ? esc(t('chart.workShare', { pct: Math.round(rootShare) })) : esc(t('chart.leadsChat')),
       ]
         .filter(Boolean)
         .join(' · ');
@@ -1430,7 +2495,7 @@ function renderAgentTopology({
       if (doneSet.has(s?.id)) classes.push('is-just-done');
 
       const dur = fmtDuration(s?.durationSec);
-      const activity = s?.currentActivity ? String(s.currentActivity).trim() : '';
+      const activity = formatSubagentActivity(s).trim();
       const barColor = isRunning ? 'var(--info)' : isDone ? 'var(--ok)' : 'var(--brand-accent)';
       const activityHtml = activity ? `<div class="topo-node-activity">${esc(activity)}</div>` : '';
 
@@ -1449,18 +2514,18 @@ function renderAgentTopology({
 
       let cardHtml = '';
       if (!isPro) {
-        const friendlyTitle = s?.title ? String(s.title) : `Pomocnik ${idx + 1}`;
+        const friendlyTitle = s?.title ? localizeConvTitle(s.title) : t('chart.helperN', { n: idx + 1 });
         const metaParts = [
-          dur !== '—' ? `Czas: ${dur}` : '',
-          `Udział: ${Math.round(share)}%`,
+          dur !== '—' ? `${t('chart.duration')}: ${dur}` : '',
+          `${t('chart.share')}: ${Math.round(share)}%`,
         ].filter(Boolean);
         const tip = [
           friendlyTitle,
-          `Typ: ${meta.label}`,
-          `Status: ${humanStatusCopy(status).label}`,
-          activity ? `Krok: ${activity}` : '',
-          dur !== '—' ? `Czas pracy: ${dur}` : '',
-          'Kliknij, aby zajrzeć',
+          `${t('chart.type')}: ${meta.label}`,
+          `${t('chart.status')}: ${humanStatusCopy(status).label}`,
+          activity ? `${t('chart.step')}: ${activity}` : '',
+          dur !== '—' ? `${t('chart.workTime')}: ${dur}` : '',
+          t('chart.clickToInspect'),
         ]
           .filter(Boolean)
           .join('\n');
@@ -1482,19 +2547,19 @@ function renderAgentTopology({
           </div>
         `;
       } else {
-        const proTitle = s?.title ? String(s.title) : `Subagent ${idx + 1}`;
-        const turnsTxt = `${s?.turns ?? 0} ${pl(s?.turns ?? 0, 'tura', 'tury', 'tur')}`;
+        const proTitle = s?.title ? localizeConvTitle(s.title) : t('chart.subagentN', { n: idx + 1 });
+        const turnsTxt = `${s?.turns ?? 0} ${plEn(s?.turns ?? 0, 'tura', 'tury', 'tur', 'turn', 'turns')}`;
         const tip = [
           proTitle,
-          `Typ: ${meta.label}`,
-          `Model: ${s?.model || '—'}`,
-          activity ? `Krok: ${activity}` : '',
-          `Tokeny: ${fmtNum(s?.totalTokens)} (${share}%)`,
+          `${t('chart.type')}: ${meta.label}`,
+          `${t('chart.model')}: ${s?.model || '—'}`,
+          activity ? `${t('chart.step')}: ${activity}` : '',
+          `${t('chart.tokens')}: ${fmtNum(s?.totalTokens)} (${share}%)`,
           `Cache: ${s?.cacheRatePct ?? 0}%`,
-          `Oszczędność: ${fmtUsd(s?.cacheSavingsUsd)}`,
-          `Śr. TPS: ${fmtTps(s?.avgTps)}`,
-          `Koszt: ${fmtUsd(s?.costUsd)} (${s?.costSharePct ?? 0}%)`,
-          `Czas: ${dur}`,
+          `${t('chart.savings')}: ${fmtUsd(s?.cacheSavingsUsd)}`,
+          `${t('chart.avgTps')}: ${fmtTps(s?.avgTps)}`,
+          `${t('chart.cost')}: ${fmtUsd(s?.costUsd)} (${s?.costSharePct ?? 0}%)`,
+          `${t('chart.duration')}: ${dur}`,
         ]
           .filter(Boolean)
           .join('\n');
@@ -1527,7 +2592,7 @@ function renderAgentTopology({
     .join('');
 
   const overflowNote =
-    hiddenCount > 0 ? `<div class="card-note">+${hiddenCount} więcej w liście poniżej</div>` : '';
+    hiddenCount > 0 ? `<div class="card-note">${esc(t('chart.moreBelow', { n: hiddenCount }))}</div>` : '';
 
   return `
     <div class="topo-wrap${anyRunning ? ' has-live-branch' : ''}">
@@ -1545,7 +2610,8 @@ function renderAgentTopology({
 
   // --- ui/conv-picker.mjs ---
   const __convPicker = (() => {
-const { pl, agentTypeMeta } = __fmt;
+const { plEn, t } = __i18n;
+const { agentTypeMeta, localizeConvTitle } = __fmt;
 const CHAT_ICON_SVG =
   '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.2A2.2 2.2 0 0 1 4.7 2h6.6a2.2 2.2 0 0 1 2.2 2.2v4.6a2.2 2.2 0 0 1-2.2 2.2H7l-3.2 2.4c-.4.3-.9 0-.9-.5V11h-.2A2.2 2.2 0 0 1 2.5 8.8V4.2z"/></svg>';
 
@@ -1576,9 +2642,9 @@ function ctxToneClass(pct) {
 function formatTurnsLabel(c, mode) {
   const turns = Math.max(0, Math.trunc(Number(c?.turns) || 0));
   if (mode === 'advanced') {
-    return `${turns} ${pl(turns, 'tura', 'tury', 'tur')}`;
+    return `${turns} ${plEn(turns, 'tura', 'tury', 'tur', 'turn', 'turns')}`;
   }
-  return `${turns} ${pl(turns, 'odpowiedź', 'odpowiedzi', 'odpowiedzi')}`;
+  return `${turns} ${plEn(turns, 'odpowiedź', 'odpowiedzi', 'odpowiedzi', 'reply', 'replies')}`;
 }
 
 function formatTriggerSub(c, mode) {
@@ -1590,7 +2656,7 @@ function formatTriggerSub(c, mode) {
     return parts.join(' · ');
   }
   const parts = [];
-  if (c.status === 'running') parts.push('Pracuje teraz');
+  if (c.status === 'running') parts.push(t('picker.workingNow'));
   parts.push(formatTurnsLabel(c, 'basic'));
   return parts.join(' · ');
 }
@@ -1604,7 +2670,7 @@ function formatItemMeta(c, mode) {
     return parts.join(' · ');
   }
   const parts = [];
-  if (c.status === 'running') parts.push('Pracuje teraz');
+  if (c.status === 'running') parts.push(t('picker.workingNow'));
   parts.push(formatTurnsLabel(c, 'basic'));
   return parts.join(' · ');
 }
@@ -1632,7 +2698,7 @@ function renderLeadContent(el, c) {
 
 function matchesQuery(c, lowerQuery) {
   if (!lowerQuery) return true;
-  const haystacks = [c.title, c.role, c.model, c.agentType, c.id];
+  const haystacks = [c.title, c.title ? localizeConvTitle(c.title) : '', c.role, c.model, c.agentType, c.id];
   if (c.isSubagent) {
     const meta = agentTypeMeta(c.agentType);
     haystacks.push(meta.label, meta.shortLabel);
@@ -1687,12 +2753,29 @@ function createConvPicker({ onSelect } = {}) {
     }
   }
 
+  function syncStaticLabels() {
+    btn.setAttribute('aria-label', t('picker.aria'));
+    menu.setAttribute('aria-label', t('picker.dialogAria'));
+    listEl.setAttribute('aria-label', t('picker.listAria'));
+    if (searchEl) {
+      searchEl.placeholder = t('picker.searchPlaceholder');
+      searchEl.setAttribute('aria-label', t('picker.searchAria'));
+    }
+    if (clearBtn) {
+      clearBtn.setAttribute('aria-label', t('picker.clearAria'));
+    }
+  }
+
   function renderTrigger() {
     const active = conversations.find((c) => c.id === activeId) || conversations[0] || null;
     if (leadEl) renderLeadContent(leadEl, active);
 
     if (titleEl) {
-      titleEl.textContent = active ? active.title || 'Bez tytułu' : 'Brak rozmów';
+      titleEl.textContent = active
+        ? active.title
+          ? localizeConvTitle(active.title)
+          : t('picker.untitled')
+        : t('picker.none');
     }
     if (subEl) {
       subEl.textContent = active ? formatTriggerSub(active, mode) : '';
@@ -1740,7 +2823,7 @@ function createConvPicker({ onSelect } = {}) {
 
     const title = document.createElement('span');
     title.className = 'picker-item-title';
-    title.textContent = c.title || 'Bez tytułu';
+    title.textContent = c.title ? localizeConvTitle(c.title) : t('picker.untitled');
     top.appendChild(title);
 
     if (isRunning) {
@@ -1830,7 +2913,7 @@ function createConvPicker({ onSelect } = {}) {
     if (filtered.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'picker-empty';
-      empty.textContent = 'Brak pasujących rozmów';
+      empty.textContent = t('picker.empty');
       listEl.appendChild(empty);
       return;
     }
@@ -1840,7 +2923,7 @@ function createConvPicker({ onSelect } = {}) {
     if (mainList.length > 0) {
       const mainSection = document.createElement('div');
       mainSection.className = 'picker-section';
-      mainSection.appendChild(createSectionTitle('Rozmowy główne', mainList.length));
+      mainSection.appendChild(createSectionTitle(t('picker.sectionMain'), mainList.length));
       for (const c of mainList) {
         mainSection.appendChild(createItemButton(c));
       }
@@ -1870,7 +2953,7 @@ function createConvPicker({ onSelect } = {}) {
       chevron.innerHTML = SUB_CHEVRON_SVG;
 
       const label = document.createElement('span');
-      label.textContent = 'Podagenci';
+      label.textContent = t('picker.sectionSub');
 
       const count = document.createElement('span');
       count.className = 'picker-section-count';
@@ -2161,6 +3244,7 @@ function createConvPicker({ onSelect } = {}) {
     selectConversation(item.dataset.convId);
   });
 
+  syncStaticLabels();
   renderTrigger();
 
   return {
@@ -2168,6 +3252,7 @@ function createConvPicker({ onSelect } = {}) {
       conversations = Array.isArray(next.conversations) ? next.conversations : [];
       if (typeof next.activeId === 'string') activeId = next.activeId;
       if (next.mode === 'advanced' || next.mode === 'basic') mode = next.mode;
+      syncStaticLabels();
       renderTrigger();
       // While open, preserve user's search query, focus, scroll position, and open popover state.
       if (!open) {
@@ -2550,7 +3635,8 @@ function initTooltips({ container, tooltipEl } = {}) {
 
   // --- ui/views-basic.mjs ---
   const __viewsBasic = (() => {
-const { RANGE_LABELS, pl, esc, fmtNum, fmtUsd, fmtDuration, fmtCountdownShort, fmtCountdownFull, gaugeColor, quotaColor, localizeBucketName, localizeGroupName, localizeGroupDesc, pickRelevantQuotaGroup, humanContextCopy, humanSpeedCopy, humanQuotaCopy, humanStatusCopy } = __fmt;
+const { t, plEn, getLocaleTag } = __i18n;
+const { rangeLabel, esc, fmtNum, fmtUsd, fmtDuration, fmtCountdownShort, fmtCountdownFull, gaugeColor, quotaColor, localizeBucketName, localizeGroupName, localizeGroupDesc, pickRelevantQuotaGroup, humanContextCopy, humanSpeedCopy, humanQuotaCopy, humanStatusCopy } = __fmt;
 const { renderArcGauge, renderStackedBarChart, renderQuotaDonut, renderAgentTopology } = __charts;
 function toneColor(tone) {
   if (tone === 'danger') return 'var(--danger)';
@@ -2566,25 +3652,25 @@ function clampPct(value) {
 }
 
 function formatFetchMeta(fetchedAt, fromCache) {
-  if (!fetchedAt) return 'Oczekiwanie na odświeżenie';
-  const time = new Date(fetchedAt).toLocaleTimeString('pl-PL', {
+  if (!fetchedAt) return t('basic.waitingRefresh');
+  const time = new Date(fetchedAt).toLocaleTimeString(getLocaleTag(), {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
   });
-  return fromCache ? `Bufor · ${time}` : `Na żywo · ${time}`;
+  return fromCache ? t('basic.cacheMeta', { time }) : t('basic.liveMeta', { time });
 }
 
 function friendlyModelName(raw) {
   const text = String(raw || '').trim();
-  return text || 'Nieznany model';
+  return text || t('basic.unknownModel');
 }
 
 function renderBackButton(parentId) {
   if (!parentId) return '';
   return `
     <button type="button" class="back-btn" data-open-conv="${esc(parentId)}">
-      ← Wróć do głównej rozmowy
+      ${esc(t('basic.backToMain'))}
     </button>
   `;
 }
@@ -2593,8 +3679,8 @@ function renderMiniQuotaCard(quota, modelName) {
   const groups = Array.isArray(quota?.data?.groups) ? quota.data.groups : [];
   const head = `
     <div class="card-head">
-      <span class="card-label">Twoje limity</span>
-      <button type="button" class="back-btn" id="openQuotaTabBtn">Wszystkie limity →</button>
+      <span class="card-label">${esc(t('basic.yourLimits'))}</span>
+      <button type="button" class="back-btn" id="openQuotaTabBtn">${esc(t('basic.allLimits'))}</button>
     </div>
   `;
 
@@ -2602,7 +3688,7 @@ function renderMiniQuotaCard(quota, modelName) {
     return `
       <section class="card">
         ${head}
-        <div class="empty-state">Nie udało się teraz sprawdzić limitów. Otwórz zakładkę „Limity”, aby spróbować ponownie.</div>
+        <div class="empty-state">${esc(t('basic.quotaErrShort'))}</div>
       </section>
     `;
   }
@@ -2612,7 +3698,7 @@ function renderMiniQuotaCard(quota, modelName) {
     return `
       <section class="card">
         ${head}
-        <div class="empty-state">Brak danych o limitach dla aktywnego asystenta.</div>
+        <div class="empty-state">${esc(t('basic.quotaNoActive'))}</div>
       </section>
     `;
   }
@@ -2627,11 +3713,11 @@ function renderMiniQuotaCard(quota, modelName) {
       const color = disabled ? 'var(--fg-muted, #94a3b8)' : quotaColor(pct);
       const label = localizeBucketName(b);
       const humanNote = disabled
-        ? 'Ten limit jest obecnie wyłączony.'
+        ? t('basic.limitDisabled')
         : humanQuotaCopy(pct, b.resetTime);
       const tip = [
         `${groupTitle} · ${label}`,
-        disabled ? 'Status: wyłączony' : `Pozostało: ${Math.round(pct)}%`,
+        disabled ? t('basic.statusDisabled') : t('basic.remainingPct', { pct: Math.round(pct) }),
         disabled ? '' : fmtCountdownFull(b.resetTime, pct),
       ].filter(Boolean).join('\n');
 
@@ -2639,7 +3725,7 @@ function renderMiniQuotaCard(quota, modelName) {
         <div class="hover-pt" data-tip="${esc(tip)}" style="display:grid;gap:6px;">
           <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;">
             <span style="font-size:12px;font-weight:600;">${esc(label)}</span>
-            <span style="font-size:12px;font-weight:700;color:${color};">${disabled ? 'Wyłączony' : `${Math.round(pct)}%`}</span>
+            <span style="font-size:12px;font-weight:700;color:${color};">${disabled ? esc(t('basic.disabledWord')) : `${Math.round(pct)}%`}</span>
           </div>
           <div class="bar-track" aria-hidden="true">
             <div class="bar-fill" style="width:${disabled ? 0 : pct.toFixed(1)}%;background:${color};"></div>
@@ -2655,7 +3741,7 @@ function renderMiniQuotaCard(quota, modelName) {
       ${head}
       <div class="card-meta" style="margin-top:-2px;margin-bottom:10px;">${esc(groupTitle)}</div>
       <div style="display:grid;gap:12px;">
-        ${rows || '<div class="empty-state">Brak aktywnych limitów w tej grupie.</div>'}
+        ${rows || `<div class="empty-state">${esc(t('basic.noGroupLimits'))}</div>`}
       </div>
     </section>
   `;
@@ -2670,13 +3756,13 @@ function renderActiveTeamCard({ conv, tree, subagents, newIds, justFinishedIds }
   let pillText = rootStatus.label;
   if (runningHelpers > 0) {
     pillTone = 'live';
-    pillText = `${runningHelpers} ${pl(runningHelpers, 'pomocnik pracuje', 'pomocnicy pracują', 'pomocników pracuje')}`;
+    pillText = `${runningHelpers} ${plEn(runningHelpers, 'pomocnik pracuje', 'pomocnicy pracują', 'pomocników pracuje', 'helper working', 'helpers working')}`;
   }
 
   const rootCardMeta = [
     friendlyModelName(conv.model),
     Number.isFinite(Number(conv.durationSec)) && conv.durationSec > 0
-      ? `czas: ${fmtDuration(conv.durationSec)}`
+      ? t('basic.timeChip', { dur: fmtDuration(conv.durationSec) })
       : '',
   ].filter(Boolean).join(' · ');
 
@@ -2692,7 +3778,7 @@ function renderActiveTeamCard({ conv, tree, subagents, newIds, justFinishedIds }
     const topologyHtml = renderAgentTopology({
       root: {
         id: conv.id,
-        title: 'Główny asystent',
+        title: t('chart.mainAssistant'),
         model: conv.model,
         status: rootRawStatus,
         durationSec: tree.rootDurationSec ?? conv.durationSec,
@@ -2706,23 +3792,23 @@ function renderActiveTeamCard({ conv, tree, subagents, newIds, justFinishedIds }
       mode: 'basic',
     });
 
-    const helperLabel = `${subagents.length} ${pl(subagents.length, 'pomocnik', 'pomocników', 'pomocników')}`;
+    const helperLabel = `${subagents.length} ${plEn(subagents.length, 'pomocnik', 'pomocników', 'pomocników', 'helper', 'helpers')}`;
     const previewNote = subagents.length > previewSubs.length
-      ? `Podgląd najnowszej fali (${previewSubs.length} z ${subagents.length})`
+      ? t('basic.previewWave', { shown: previewSubs.length, total: subagents.length })
       : helperLabel;
 
     return `
       <section class="card">
         <div class="card-head">
-          <span class="card-label">Kto teraz pracuje</span>
+          <span class="card-label">${esc(t('basic.whoWorks'))}</span>
           <div class="card-actions">
             <span class="status-pill ${esc(pillTone)}">${rootDot}${esc(pillText)}</span>
-            <button type="button" class="back-btn" id="openAgentsTabBtn">Otwórz zespół (${subagents.length}) →</button>
+            <button type="button" class="back-btn" id="openAgentsTabBtn">${esc(t('basic.openTeam', { n: subagents.length }))}</button>
           </div>
         </div>
         ${topologyHtml}
         <div class="card-note">
-          ${esc(previewNote)} · kliknij wybraną kartę, żeby podejrzeć szczegóły pracy
+          ${esc(previewNote)} · ${esc(t('basic.clickCardNote'))}
         </div>
       </section>
     `;
@@ -2731,18 +3817,18 @@ function renderActiveTeamCard({ conv, tree, subagents, newIds, justFinishedIds }
   return `
     <section class="card">
       <div class="card-head">
-        <span class="card-label">Kto teraz pracuje</span>
+        <span class="card-label">${esc(t('basic.whoWorks'))}</span>
         <span class="status-pill ${esc(rootStatus.tone)}">${rootStatus.tone === 'live' ? '<span class="live-dot-sm" aria-hidden="true"></span>' : ''}${esc(rootStatus.label)}</span>
       </div>
       <div class="topo-node ${rootRawStatus === 'running' ? 'is-running' : ''}" style="cursor:default;">
         <div class="topo-node-head">
-          <strong>Główny asystent</strong>
+          <strong>${esc(t('chart.mainAssistant'))}</strong>
           <span class="status-pill ${esc(rootStatus.tone)}">${rootStatus.tone === 'live' ? '<span class="live-dot-sm" aria-hidden="true"></span>' : ''}${esc(rootStatus.label)}</span>
         </div>
         <div class="topo-node-meta">${esc(rootCardMeta)}</div>
       </div>
       <div class="card-note">
-        Gdy zadanie jest większe, asystent może poprosić o wsparcie pomocników — zobaczysz ich tutaj na żywo.
+        ${esc(t('basic.helpersIntro'))}
       </div>
     </section>
   `;
@@ -2753,7 +3839,7 @@ function renderBasicContextView({ data, quota, liveDiff } = {}) {
   if (!c) {
     return `
       <section class="card">
-        <div class="empty-state">Wybierz rozmowę powyżej, aby zobaczyć, jak radzi sobie asystent.</div>
+        <div class="empty-state">${esc(t('basic.selectChatEmpty'))}</div>
       </section>
     `;
   }
@@ -2775,47 +3861,47 @@ function renderBasicContextView({ data, quota, liveDiff } = {}) {
   const speedToneCol = toneColor(hSpeed.tone);
 
   const heroTip = [
-    'Kondycja pamięci rozmowy',
-    `Zajęte miejsce: ${Math.round(pct)}%`,
-    hCtx.pagesLabel ? `Objętość: ${hCtx.pagesLabel}` : '',
-    'Im więcej wolnego miejsca, tym łatwiej asystent pamięta szczegóły.',
+    t('basic.heroTipTitle'),
+    t('basic.usedSpace', { pct: Math.round(pct) }),
+    hCtx.pagesLabel ? t('basic.volume', { pages: hCtx.pagesLabel }) : '',
+    t('basic.heroTipNote'),
   ].filter(Boolean).join('\n');
 
   const compactBanner = ctx.compactedPending
-    ? `<div class="alert-banner ok">Asystent właśnie odświeżył pamięć rozmowy — wszystko jest lekkie i gotowe na kolejne pytania.</div>`
+    ? `<div class="alert-banner ok">${esc(t('basic.compactDoneBanner'))}</div>`
     : pct >= 72
-      ? `<div class="alert-banner ${pct >= 85 ? 'danger' : ''}">Wpisz <strong>/compact</strong> na czacie, żeby asystent odświeżył pamięć i dalej był precyzyjny.</div>`
+      ? `<div class="alert-banner ${pct >= 85 ? 'danger' : ''}">${t('basic.compactWarnBanner')}</div>`
       : '';
 
   const speedTip = [
-    'Tempo odpowiedzi asystenta',
+    t('basic.speedTipTitle'),
     hSpeed.label,
     hSpeed.detail,
   ].filter(Boolean).join('\n');
 
   const valueTip = [
-    'Szacunkowa wartość pracy',
-    `Ta rozmowa: ${fmtUsd(c.costUsd)}`,
-    savingsUsd > 0 ? `Zaoszczędzono dzięki pamięci: ${fmtUsd(savingsUsd)}` : '',
-    'Orientacyjne wyliczenie dla przejrzystości — nie oznacza dodatkowego rachunku.',
+    t('basic.valueTipTitle'),
+    t('basic.thisChat', { cost: fmtUsd(c.costUsd) }),
+    savingsUsd > 0 ? t('basic.savedByCache', { val: fmtUsd(savingsUsd) }) : '',
+    t('basic.valueTipNote'),
   ].filter(Boolean).join('\n');
 
   const turnsTip = [
-    'Liczba odpowiedzi w tej rozmowie',
-    `${turns} ${pl(turns, 'odpowiedź', 'odpowiedzi', 'odpowiedzi')}`,
-    c.durationSec > 0 ? `Łączny czas: ${fmtDuration(c.durationSec)}` : '',
+    t('basic.turnsTipTitle'),
+    `${turns} ${plEn(turns, 'odpowiedź', 'odpowiedzi', 'odpowiedzi', 'reply', 'replies')}`,
+    c.durationSec > 0 ? t('basic.totalTime', { dur: fmtDuration(c.durationSec) }) : '',
   ].filter(Boolean).join('\n');
 
   const metaChips = [
     hCtx.pagesLabel
-      ? `<span class="meta-chip hover-pt" data-tip="${esc('Przybliżona objętość całej rozmowy przeliczona na strony tekstu.')}">${esc(hCtx.pagesLabel)}</span>`
+      ? `<span class="meta-chip hover-pt" data-tip="${esc(t('basic.pagesChipTip'))}">${esc(hCtx.pagesLabel)}</span>`
       : '',
-    `<span class="meta-chip">${turns} ${esc(pl(turns, 'odpowiedź', 'odpowiedzi', 'odpowiedzi'))}</span>`,
+    `<span class="meta-chip">${turns} ${esc(plEn(turns, 'odpowiedź', 'odpowiedzi', 'odpowiedzi', 'reply', 'replies'))}</span>`,
     compactionCount > 0
-      ? `<span class="meta-chip hover-pt" data-tip="${esc('Tyle razy pamięć rozmowy została uporządkowana, żeby utrzymać wysoką trafność odpowiedzi.')}">Odświeżona ${compactionCount}×</span>`
+      ? `<span class="meta-chip hover-pt" data-tip="${esc(t('basic.refreshedChipTip'))}">${esc(t('basic.refreshedChip', { n: compactionCount }))}</span>`
       : '',
     Number.isFinite(Number(c.durationSec)) && c.durationSec > 0
-      ? `<span class="meta-chip">Czas: ${esc(fmtDuration(c.durationSec))}</span>`
+      ? `<span class="meta-chip">${esc(t('basic.timeChip', { dur: fmtDuration(c.durationSec) }))}</span>`
       : '',
   ].filter(Boolean).join('');
 
@@ -2824,7 +3910,7 @@ function renderBasicContextView({ data, quota, liveDiff } = {}) {
 
     <section class="card hero-card">
       <div class="card-head">
-        <span class="card-label">Kondycja rozmowy</span>
+        <span class="card-label">${esc(t('basic.chatHealth'))}</span>
         <span class="card-meta">${esc(friendlyModelName(c.model))}</span>
       </div>
 
@@ -2834,7 +3920,7 @@ function renderBasicContextView({ data, quota, liveDiff } = {}) {
             pct,
             color: gaugeCol,
             centerText: `${Math.round(pct)}%`,
-            subText: 'pamięci',
+            subText: t('basic.memory'),
             thresholds: false,
           })}
         </div>
@@ -2857,21 +3943,21 @@ function renderBasicContextView({ data, quota, liveDiff } = {}) {
 
     <div class="kpi-grid cols-3">
       <div class="card kpi hover-pt" data-tip="${esc(speedTip)}">
-        <div class="kpi-label">Tempo odpowiedzi</div>
+        <div class="kpi-label">${esc(t('basic.kpiSpeed'))}</div>
         <div class="kpi-value" style="color:${speedToneCol};">${esc(hSpeed.label)}</div>
         <div class="kpi-sub">${esc(hSpeed.detail)}</div>
       </div>
 
       <div class="card kpi hover-pt" data-tip="${esc(valueTip)}">
-        <div class="kpi-label">Szacunkowa wartość</div>
+        <div class="kpi-label">${esc(t('basic.kpiValue'))}</div>
         <div class="kpi-value">${esc(fmtUsd(c.costUsd))}</div>
-        <div class="kpi-sub">${savingsUsd > 0 ? `Zaoszczędzono dzięki pamięci: ${esc(fmtUsd(savingsUsd))}` : 'Orientacyjna wartość pracy'}</div>
+        <div class="kpi-sub">${savingsUsd > 0 ? esc(t('basic.savedByCache', { val: fmtUsd(savingsUsd) })) : esc(t('basic.kpiValueSub'))}</div>
       </div>
 
       <div class="card kpi hover-pt" data-tip="${esc(turnsTip)}">
-        <div class="kpi-label">Liczba odpowiedzi</div>
+        <div class="kpi-label">${esc(t('basic.kpiTurns'))}</div>
         <div class="kpi-value">${esc(String(turns))}</div>
-        <div class="kpi-sub">${esc(pl(turns, 'odpowiedź asystenta', 'odpowiedzi asystenta', 'odpowiedzi asystenta'))}</div>
+        <div class="kpi-sub">${esc(plEn(turns, 'odpowiedź asystenta', 'odpowiedzi asystenta', 'odpowiedzi asystenta', 'assistant reply', 'assistant replies'))}</div>
       </div>
     </div>
 
@@ -2883,18 +3969,18 @@ function renderBasicAnalyticsView({ data } = {}) {
   if (!data || !data.totals) {
     return `
       <section class="card">
-        <div class="empty-state">Brak danych o aktywności dla wybranego okresu.</div>
+        <div class="empty-state">${esc(t('basic.noActivityData'))}</div>
       </section>
     `;
   }
 
-  const t = data.totals;
+  const totals = data.totals;
   const buckets = Array.isArray(data.buckets) ? data.buckets : [];
   const models = Array.isArray(data.models) ? data.models : [];
   const topModel = models[0] || null;
-  const rangeLabel = RANGE_LABELS[data.range] || data.range || '';
-  const savingsUsd = Math.max(0, Number(t.cacheSavingsUsd) || 0);
-  const requests = Math.max(0, Number(t.requests) || 0);
+  const rangeText = rangeLabel(data.range);
+  const savingsUsd = Math.max(0, Number(totals.cacheSavingsUsd) || 0);
+  const requests = Math.max(0, Number(totals.requests) || 0);
   const hasActivity = buckets.some((b) => (Number(b.cost) || 0) > 0 || (Number(b.requests) || 0) > 0);
 
   const modelsHtml = models.length
@@ -2905,9 +3991,9 @@ function renderBasicAnalyticsView({ data } = {}) {
           const modelName = friendlyModelName(m.model);
           const tip = [
             modelName,
-            `Liczba odpowiedzi: ${count}`,
-            `Udział: ${Math.round(share)}%`,
-            `Szacunkowa wartość: ${fmtUsd(m.costUsd)}`,
+            `${t('basic.responses')}: ${count}`,
+            `${t('chart.share')}: ${Math.round(share)}%`,
+            `${t('basic.kpiValue')}: ${fmtUsd(m.costUsd)}`,
           ].join('\n');
 
           return `
@@ -2921,57 +4007,57 @@ function renderBasicAnalyticsView({ data } = {}) {
                   <div class="bar-fill" style="width:${share.toFixed(1)}%;background:var(--brand-accent);"></div>
                 </div>
                 <span style="font-size:11.5px;color:var(--fg-muted, currentColor);white-space:nowrap;">
-                  ${esc(fmtNum(count))} ${esc(pl(count, 'odpowiedź', 'odpowiedzi', 'odpowiedzi'))}
+                  ${esc(fmtNum(count))} ${esc(plEn(count, 'odpowiedź', 'odpowiedzi', 'odpowiedzi', 'reply', 'replies'))}
                 </span>
               </div>
             </div>
           `;
         })
         .join('')
-    : '<div class="empty-state">Brak użytych modeli w tym okresie.</div>';
+    : `<div class="empty-state">${esc(t('basic.noModelsUsed'))}</div>`;
 
   return `
     <div class="kpi-grid cols-3">
       <div class="card kpi">
-        <div class="kpi-label">Odpowiedzi</div>
+        <div class="kpi-label">${esc(t('basic.responses'))}</div>
         <div class="kpi-value">${esc(fmtNum(requests))}</div>
-        <div class="kpi-sub">${rangeLabel ? `Okres: ${esc(rangeLabel)}` : 'Łącznie'}</div>
+        <div class="kpi-sub">${rangeText ? esc(t('basic.period', { range: rangeText })) : esc(t('basic.overall'))}</div>
       </div>
 
-      <div class="card kpi hover-pt" data-tip="${esc('Orientacyjna wartość pracy wykonanej przez asystenta w wybranym okresie.')}">
-        <div class="kpi-label">Szacunkowa wartość</div>
-        <div class="kpi-value">${esc(fmtUsd(t.costUsd))}</div>
-        <div class="kpi-sub">${savingsUsd > 0 ? `Zaoszczędzono dzięki pamięci: ${esc(fmtUsd(savingsUsd))}` : 'Orientacyjna wartość pracy'}</div>
+      <div class="card kpi hover-pt" data-tip="${esc(t('basic.valuePeriodTip'))}">
+        <div class="kpi-label">${esc(t('basic.kpiValue'))}</div>
+        <div class="kpi-value">${esc(fmtUsd(totals.costUsd))}</div>
+        <div class="kpi-sub">${savingsUsd > 0 ? esc(t('basic.savedByCache', { val: fmtUsd(savingsUsd) })) : esc(t('basic.kpiValueSub'))}</div>
       </div>
 
       <div class="card kpi">
-        <div class="kpi-label">Ulubiony model</div>
+        <div class="kpi-label">${esc(t('basic.favModel'))}</div>
         <div class="kpi-value" style="font-size:15px;">${esc(topModel ? friendlyModelName(topModel.model) : '—')}</div>
-        <div class="kpi-sub">${topModel && requests > 0 ? `${Math.round((Number(topModel.requests || 0) / requests) * 100)}% wszystkich odpowiedzi` : 'Brak danych'}</div>
+        <div class="kpi-sub">${topModel && requests > 0 ? esc(t('basic.pctAllResponses', { pct: Math.round((Number(topModel.requests || 0) / requests) * 100) })) : esc(t('basic.noData'))}</div>
       </div>
     </div>
 
     <section class="card">
       <div class="card-head">
-        <span class="card-label">Aktywność asystenta</span>
-        <span class="card-meta">${esc(rangeLabel)}</span>
+        <span class="card-label">${esc(t('basic.assistantActivity'))}</span>
+        <span class="card-meta">${esc(rangeText)}</span>
       </div>
       ${
         hasActivity
           ? `
             ${renderStackedBarChart(buckets, 'cost')}
             <div class="card-note">
-              Wyższy słupek oznacza intensywniejszą pracę asystenta w danym czasie.
+              ${esc(t('basic.barNote'))}
             </div>
           `
-          : '<div class="empty-state">W tym okresie nie było jeszcze żadnej aktywności.</div>'
+          : `<div class="empty-state">${esc(t('basic.noPeriodActivity'))}</div>`
       }
     </section>
 
     <section class="card">
       <div class="card-head">
-        <span class="card-label">Najczęściej używane modele</span>
-        <span class="card-meta">${models.length} ${esc(pl(models.length, 'model', 'modele', 'modeli'))}</span>
+        <span class="card-label">${esc(t('basic.topModels'))}</span>
+        <span class="card-meta">${models.length} ${esc(plEn(models.length, 'model', 'modele', 'modeli', 'model', 'models'))}</span>
       </div>
       <div>${modelsHtml}</div>
     </section>
@@ -2982,7 +4068,7 @@ function renderBasicQuotaView({ quota } = {}) {
   if (!quota) {
     return `
       <section class="card">
-        <div class="empty-state">Ładowanie Twoich limitów…</div>
+        <div class="empty-state">${esc(t('basic.loadingLimits'))}</div>
       </section>
     `;
   }
@@ -2991,7 +4077,7 @@ function renderBasicQuotaView({ quota } = {}) {
   const fetchMeta = formatFetchMeta(quota.fetchedAt, quota.fromCache);
 
   const errorBanner = quota.error
-    ? `<div class="alert-banner danger">Nie udało się odświeżyć limitów (${esc(quota.error)}). Spróbuj ponownie za chwilę.</div>`
+    ? `<div class="alert-banner danger">${esc(t('basic.limitsRefreshErr', { err: quota.error }))}</div>`
     : '';
 
   if (!groups.length) {
@@ -2999,10 +4085,10 @@ function renderBasicQuotaView({ quota } = {}) {
       ${errorBanner}
       <section class="card">
         <div class="card-head">
-          <span class="card-label">Twoje limity</span>
+          <span class="card-label">${esc(t('basic.yourLimits'))}</span>
           <span class="card-meta">${esc(fetchMeta)}</span>
         </div>
-        <div class="empty-state">Brak informacji o limitach dla tego konta.</div>
+        <div class="empty-state">${esc(t('basic.noAccountLimits'))}</div>
       </section>
     `;
   }
@@ -3019,15 +4105,15 @@ function renderBasicQuotaView({ quota } = {}) {
           const pct = disabled ? 0 : clampPct(b.remainingPct);
           const color = disabled ? 'var(--fg-muted, #94a3b8)' : quotaColor(pct);
           const title = localizeBucketName(b);
-          const subtitle = disabled ? 'Wyłączony' : fmtCountdownShort(b.resetTime, pct);
+          const subtitle = disabled ? t('basic.disabledWord') : fmtCountdownShort(b.resetTime, pct);
           const humanNote = disabled
-            ? 'Ten limit jest obecnie wyłączony.'
+            ? t('basic.limitDisabled')
             : humanQuotaCopy(pct, b.resetTime);
-          const resetFull = disabled ? 'Brak aktywnego okna odnawiania' : fmtCountdownFull(b.resetTime, pct);
+          const resetFull = disabled ? t('basic.noActiveReset') : fmtCountdownFull(b.resetTime, pct);
 
           const tip = [
             `${groupName} · ${title}`,
-            disabled ? 'Status: wyłączony' : `Pozostało: ${Math.round(pct)}%`,
+            disabled ? t('basic.statusDisabled') : t('basic.remainingPct', { pct: Math.round(pct) }),
             resetFull,
           ].join('\n');
 
@@ -3055,7 +4141,7 @@ function renderBasicQuotaView({ quota } = {}) {
           </div>
           ${groupDesc ? `<div class="card-meta" style="margin-top:-2px;margin-bottom:12px;">${esc(groupDesc)}</div>` : ''}
           <div class="quota-donuts-grid">
-            ${donutsHtml || '<div class="empty-state">Brak aktywnych limitów w tej grupie.</div>'}
+            ${donutsHtml || `<div class="empty-state">${esc(t('basic.noGroupLimits'))}</div>`}
           </div>
         </section>
       `;
@@ -3067,11 +4153,10 @@ function renderBasicQuotaView({ quota } = {}) {
     ${groupCards}
     <section class="card">
       <div class="card-head">
-        <span class="card-label">Jak działają Twoje limity?</span>
+        <span class="card-label">${esc(t('basic.howLimitsWork'))}</span>
       </div>
       <div style="font-size:12.5px;color:var(--fg-2, currentColor);line-height:1.5;">
-        Asystent korzysta z dwóch odnawialnych zapasów: krótszego (5-godzinnego) oraz dłuższego (tygodniowego).
-        Gdy któryś z nich się wyczerpie, odnowi się automatycznie o wskazanej godzinie.
+        ${esc(t('basic.howLimitsText'))}
       </div>
     </section>
   `;
@@ -3087,7 +4172,8 @@ function renderBasicQuotaView({ quota } = {}) {
  * Pure ES module returning escaped HTML strings; event binding lives in app.js.
  */
 
-const { RANGE_LABELS, pl, esc, fmtNum, fmtUsd, fmtSec, fmtDuration, fmtTps, fmtCountdownShort, fmtCountdownFull, gaugeColor, quotaColor, localizeBucketName, localizeGroupName, localizeGroupDesc } = __fmt;
+const { t, plEn, getLocaleTag } = __i18n;
+const { rangeLabel, localizeCategoryLabel, localizeConvTitle, esc, fmtNum, fmtUsd, fmtSec, fmtDuration, fmtTps, fmtCountdownShort, fmtCountdownFull, gaugeColor, quotaColor, localizeBucketName, localizeGroupName, localizeGroupDesc } = __fmt;
 const { renderArcGauge, renderContextDonut, renderWaffleGrid, renderSmoothTrendChart, renderStackedBarChart, renderQuotaDonut, renderAgentTopology } = __charts;
 const EMPTY_CTX = {
   used: 0,
@@ -3116,26 +4202,26 @@ function clampPct(value) {
 
 function renderStatusPill(status) {
   if (status === 'running') {
-    return '<span class="status-pill live" title="Agent aktualnie przetwarza turę"><span class="live-dot-sm"></span>LIVE</span>';
+    return `<span class="status-pill live" title="${esc(t('pro.statusLiveTitle'))}"><span class="live-dot-sm"></span>LIVE</span>`;
   }
   if (status === 'killed') {
-    return '<span class="status-pill idle" title="Agent został zatrzymany">STOP</span>';
+    return `<span class="status-pill idle" title="${esc(t('pro.statusStopTitle'))}">STOP</span>`;
   }
-  return '<span class="status-pill idle" title="Agent oczekuje na kolejne zadanie">IDLE</span>';
+  return `<span class="status-pill idle" title="${esc(t('pro.statusIdleTitle'))}">IDLE</span>`;
 }
 
 function renderContextAlert(ctx) {
   if (ctx.compactedPending) {
-    const fromStr = ctx.preCompactPct !== null && ctx.preCompactPct !== undefined
-      ? ` (spadek z <b>${Math.round(Number(ctx.preCompactPct))}%</b>)`
+    const drop = ctx.preCompactPct !== null && ctx.preCompactPct !== undefined
+      ? t('pro.compactDrop', { pct: Math.round(Number(ctx.preCompactPct)) })
       : '';
-    return `<div class="alert-banner ok">Skompaktowano (<b>/compact</b>)${fromStr} — szacunek przed kolejną turą; dokładny pomiar pojawi się po wysłaniu wiadomości.</div>`;
+    return `<div class="alert-banner ok">${t('pro.compactAlertOk', { drop })}</div>`;
   }
   if (ctx.pct >= 85) {
-    return `<div class="alert-banner danger">Kontekst przekroczył <b>${Math.round(ctx.pct)}%</b> (próg krytyczny 85%) — uruchom <b>/compact</b>, aby utrzymać precyzję odpowiedzi.</div>`;
+    return `<div class="alert-banner danger">${t('pro.compactAlertCrit', { pct: Math.round(ctx.pct) })}</div>`;
   }
   if (ctx.pct >= 72) {
-    return `<div class="alert-banner">Kontekst zapełniony w <b>${Math.round(ctx.pct)}%</b> (próg ostrzegawczy 72%) — warto rozważyć <b>/compact</b>.</div>`;
+    return `<div class="alert-banner">${t('pro.compactAlertWarn', { pct: Math.round(ctx.pct) })}</div>`;
   }
   return '';
 }
@@ -3147,14 +4233,14 @@ function renderTokenStrip(tokens) {
     + (Number(tokens.output) || 0)
   );
   const cells = [
-    { label: 'Nowy input', val: tokens.inputUncached, cls: '', desc: 'Tokeny wejściowe poza cache (pełna stawka)' },
-    { label: 'Cache read', val: tokens.cacheRead, cls: 't-ok', desc: 'Tokeny odczytane z Prompt Cache (obniżona stawka)' },
-    { label: 'Thinking', val: tokens.thinking, cls: 't-warn', desc: 'Tokeny wewnętrznego rozumowania modelu' },
-    { label: 'Odpowiedź', val: tokens.response, cls: 't-info', desc: 'Widoczne tokeny wyjściowe odpowiedzi' },
+    { label: t('pro.newInput'), val: tokens.inputUncached, cls: '', desc: t('pro.newInputDesc') },
+    { label: t('pro.cacheRead'), val: tokens.cacheRead, cls: 't-ok', desc: t('pro.cacheReadDesc') },
+    { label: t('pro.thinking'), val: tokens.thinking, cls: 't-warn', desc: t('pro.thinkingDesc') },
+    { label: t('pro.response'), val: tokens.response, cls: 't-info', desc: t('pro.responseDesc') },
   ];
 
   const html = cells.map((cell) => {
-    const tip = `${cell.label}\n${fmtNum(cell.val)} tok (${fmtSharePct(cell.val, total)} sesji)\n${cell.desc}`;
+    const tip = `${cell.label}\n${fmtNum(cell.val)} tok (${t('pro.ofSession', { pct: fmtSharePct(cell.val, total) })})\n${cell.desc}`;
     return `<div class="token-cell hover-pt" data-tip="${esc(tip)}"><span>${esc(cell.label)}</span><b class="${cell.cls}">${fmtNum(cell.val)}</b></div>`;
   }).join('');
 
@@ -3180,7 +4266,7 @@ function renderAgentTopologyCard(c, liveDiff) {
 
   const rootNode = {
     id: c.id,
-    title: c.title || 'Główny agent',
+    title: c.title ? localizeConvTitle(c.title) : t('chart.mainAgent'),
     model: c.model,
     status: tree.rootStatus || c.status || 'idle',
     durationSec: tree.rootDurationSec ?? c.durationSec ?? null,
@@ -3202,16 +4288,16 @@ function renderAgentTopologyCard(c, liveDiff) {
   });
 
   const previewNote = allSubs.length > previewSubs.length
-    ? `Ostatnia fala: ${previewSubs.length} z ${allSubs.length}`
-    : `Razem: ${fmtNum(tree.totalTokensWithSubagents)} tok · ${fmtUsd(tree.totalCostWithSubagents)}`;
+    ? t('pro.latestWaveCount', { shown: previewSubs.length, total: allSubs.length })
+    : t('pro.totalWithSubs', { tok: fmtNum(tree.totalTokensWithSubagents), cost: fmtUsd(tree.totalCostWithSubagents) });
 
   return `
     <div class="card">
       <div class="card-head">
-        <span class="card-label">Topologia agentów (${allSubs.length + 1})</span>
+        <span class="card-label">${esc(t('pro.agentTopology', { n: allSubs.length + 1 }))}</span>
         <div class="card-actions">
           <span class="card-meta">${esc(previewNote)}</span>
-          <button type="button" class="back-btn" id="openAgentsTabBtn">Pełny panel (${allSubs.length}) →</button>
+          <button type="button" class="back-btn" id="openAgentsTabBtn">${esc(t('pro.fullPanel', { n: allSubs.length }))}</button>
         </div>
       </div>
       ${topoSvg}
@@ -3221,8 +4307,9 @@ function renderAgentTopologyCard(c, liveDiff) {
 
 function renderStackedCategoryBar(categories, catSum) {
   const segs = categories.map((cat) => {
+    const catLabel = localizeCategoryLabel(cat);
     const pct = ((Number(cat.tokens) || 0) / catSum) * 100;
-    const tip = `${cat.label}\n${fmtNum(cat.tokens)} tok (${pct.toFixed(1)}%)`;
+    const tip = `${catLabel}\n${fmtNum(cat.tokens)} tok (${pct.toFixed(1)}%)`;
     return `<div class="bar-fill hover-pt" style="width:${pct.toFixed(2)}%;background:${esc(cat.color)}" data-tip="${esc(tip)}"></div>`;
   }).join('');
   return `<div class="bar-track tall">${segs}</div>`;
@@ -3230,6 +4317,7 @@ function renderStackedCategoryBar(categories, catSum) {
 
 function renderInspectorRows(categories, catSum) {
   return categories.map((cat) => {
+    const catLabel = localizeCategoryLabel(cat);
     const pctText = fmtSharePct(cat.tokens, catSum);
     const color = esc(cat.color || 'var(--brand-accent)');
     const children = Array.isArray(cat.children) ? cat.children.filter((ch) => (Number(ch.tokens) || 0) > 0) : [];
@@ -3240,7 +4328,7 @@ function renderInspectorRows(categories, catSum) {
       const catTotal = Number(cat.tokens) || sorted.reduce((acc, ch) => acc + (Number(ch.tokens) || 0), 0) || 1;
       const childRows = sorted.map((ch) => {
         const barPct = clampPct(((Number(ch.tokens) || 0) / maxChild) * 100);
-        const childTip = `${cat.label}: ${ch.name}\n${fmtNum(ch.tokens)} tok (${fmtSharePct(ch.tokens, catTotal)} kategorii · ${fmtSharePct(ch.tokens, catSum)} kontekstu)`;
+        const childTip = `${catLabel}: ${ch.name}\n${fmtNum(ch.tokens)} tok (${t('pro.catShare', { catPct: fmtSharePct(ch.tokens, catTotal), ctxPct: fmtSharePct(ch.tokens, catSum) })})`;
         return `
           <div class="inspector-child-row hover-pt" data-tip="${esc(childTip)}">
             <span class="model-cell">${esc(ch.name)}</span>
@@ -3253,7 +4341,7 @@ function renderInspectorRows(categories, catSum) {
       return `
         <details class="inspector-group">
           <summary class="inspector-summary">
-            <span class="legend-item"><span class="swatch" style="background:${color}"></span><span>${esc(cat.label)}</span> <span class="card-meta">(${sorted.length})</span></span>
+            <span class="legend-item"><span class="swatch" style="background:${color}"></span><span>${esc(catLabel)}</span> <span class="card-meta">(${sorted.length})</span></span>
             <span class="mono"><b>${fmtNum(cat.tokens)}</b> <span class="t-muted">${pctText}</span></span>
           </summary>
           <div class="inspector-children">${childRows}</div>
@@ -3261,11 +4349,11 @@ function renderInspectorRows(categories, catSum) {
       `;
     }
 
-    const rowTip = `${cat.label}\n${fmtNum(cat.tokens)} tok (${pctText} kontekstu)`;
+    const rowTip = `${catLabel}\n${fmtNum(cat.tokens)} tok (${t('pro.ctxShare', { pct: pctText })})`;
     return `
       <div class="inspector-group static hover-pt" data-tip="${esc(rowTip)}">
         <div class="inspector-summary">
-          <span class="legend-item"><span class="swatch" style="background:${color}"></span><span>${esc(cat.label)}</span></span>
+          <span class="legend-item"><span class="swatch" style="background:${color}"></span><span>${esc(catLabel)}</span></span>
           <span class="mono"><b>${fmtNum(cat.tokens)}</b> <span class="t-muted">${pctText}</span></span>
         </div>
       </div>
@@ -3293,11 +4381,11 @@ function renderTokenInspectorCard(c, catView) {
   return `
     <div class="card">
       <div class="card-head">
-        <span class="card-label">Podział kontekstu (${c.categoriesExact ? 'dokładny' : 'szacunek'})</span>
-        <div class="seg-group" id="catViewGroup" role="group" aria-label="Widok podziału kontekstu">
-          <button type="button" class="seg ${active === 'donut' ? 'active' : ''}" data-cat-view="donut" aria-pressed="${active === 'donut'}">Donut</button>
-          <button type="button" class="seg ${active === 'bar' ? 'active' : ''}" data-cat-view="bar" aria-pressed="${active === 'bar'}">Pasek</button>
-          <button type="button" class="seg ${active === 'grid' ? 'active' : ''}" data-cat-view="grid" aria-pressed="${active === 'grid'}">10×10</button>
+        <span class="card-label">${esc(t('pro.ctxBreakdown', { kind: c.categoriesExact ? t('pro.exact') : t('pro.estimate') }))}</span>
+        <div class="seg-group" id="catViewGroup" role="group" aria-label="${esc(t('pro.catViewAria'))}">
+          <button type="button" class="seg ${active === 'donut' ? 'active' : ''}" data-cat-view="donut" aria-pressed="${active === 'donut'}">${esc(t('pro.viewDonut'))}</button>
+          <button type="button" class="seg ${active === 'bar' ? 'active' : ''}" data-cat-view="bar" aria-pressed="${active === 'bar'}">${esc(t('pro.viewBar'))}</button>
+          <button type="button" class="seg ${active === 'grid' ? 'active' : ''}" data-cat-view="grid" aria-pressed="${active === 'grid'}">${esc(t('pro.viewGrid'))}</button>
         </div>
       </div>
       ${visualHtml}
@@ -3318,11 +4406,11 @@ function renderRecentTurnsCard(turns) {
       ? `${fmtNum(g.contextUsed)} (${ctxPct}%)`
       : '—';
     const tip = [
-      `Krok #${g.stepIndex ?? '—'} · ${g.model || '—'}`,
-      `Kontekst: ${ctxStr}`,
-      `Input nowy: ${fmtNum(inTok)} · Cache read: ${fmtNum(cacheTok)} (${hit})`,
-      `Thinking: ${fmtNum(g.thinkingTokens)} · Odpowiedź: ${fmtNum(g.responseTokens)}`,
-      `TPS: ${fmtTps(g.tps)} · TTFT: ${fmtSec(g.ttftSec)} · Koszt: ${fmtUsd(g.cost)}`,
+      `${t('pro.step', { n: g.stepIndex ?? '—' })} · ${g.model || '—'}`,
+      `${t('chart.context')}: ${ctxStr}`,
+      `${t('pro.newInput')}: ${fmtNum(inTok)} · ${t('pro.cacheRead')}: ${fmtNum(cacheTok)} (${hit})`,
+      `${t('pro.thinking')}: ${fmtNum(g.thinkingTokens)} · ${t('pro.response')}: ${fmtNum(g.responseTokens)}`,
+      `TPS: ${fmtTps(g.tps)} · TTFT: ${fmtSec(g.ttftSec)} · ${t('chart.cost')}: ${fmtUsd(g.cost)}`,
     ].join('\n');
 
     return `
@@ -3341,23 +4429,23 @@ function renderRecentTurnsCard(turns) {
   return `
     <div class="card">
       <div class="card-head">
-        <span class="card-label">Ostatnie tury modelu</span>
-        <span class="card-meta">od najnowszej (${list.length})</span>
+        <span class="card-label">${esc(t('pro.recentTurns'))}</span>
+        <span class="card-meta">${esc(t('pro.newestFirst', { n: list.length }))}</span>
       </div>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
               <th>Model</th>
-              <th class="num">Kontekst</th>
+              <th class="num">${esc(t('chart.context'))}</th>
               <th class="num">Input / Cache</th>
               <th class="num">Out</th>
               <th class="num">TPS</th>
               <th class="num">TTFT</th>
-              <th class="num">Koszt</th>
+              <th class="num">${esc(t('chart.cost'))}</th>
             </tr>
           </thead>
-          <tbody>${rows || '<tr><td colspan="7" class="empty-state">Brak tur</td></tr>'}</tbody>
+          <tbody>${rows || `<tr><td colspan="7" class="empty-state">${esc(t('pro.noTurns'))}</td></tr>`}</tbody>
         </table>
       </div>
     </div>
@@ -3369,7 +4457,7 @@ function renderRecentTurnsCard(turns) {
  */
 function renderProContextView({ data, catView = 'donut', liveDiff } = {}) {
   if (!data?.found || !data?.conversation) {
-    return '<div class="empty-state">Brak danych dla wybranej rozmowy.</div>';
+    return `<div class="empty-state">${esc(t('pro.noConvData'))}</div>`;
   }
 
   const c = data.conversation;
@@ -3379,7 +4467,7 @@ function renderProContextView({ data, catView = 'donut', liveDiff } = {}) {
   const tokens = c.tokens || {};
   const col = gaugeColor(ctx.pct);
   const pctWidth = clampPct(ctx.pct);
-  const turnsWord = pl(c.turns, 'tura', 'tury', 'tur');
+  const turnsWord = plEn(c.turns, 'tura', 'tury', 'tur', 'turn', 'turns');
   const compactBadge = ctx.compactionCount > 0 ? ` · ${ctx.compactionCount}× compact` : '';
   const durationBadge = c.durationSec !== null && c.durationSec !== undefined
     ? ` · ${fmtDuration(c.durationSec)}`
@@ -3387,14 +4475,14 @@ function renderProContextView({ data, catView = 'donut', liveDiff } = {}) {
   const estPrefix = ctx.compactedPending ? '~' : '';
 
   const parentBtnHtml = c.parentConversationId
-    ? `<div><button type="button" class="back-btn" data-open-conv="${esc(c.parentConversationId)}">← Wróć do głównego agenta</button></div>`
+    ? `<div><button type="button" class="back-btn" data-open-conv="${esc(c.parentConversationId)}">${esc(t('pro.backToRoot'))}</button></div>`
     : '';
 
   const cacheTip = [
     'Prompt Cache',
-    `Średnia sesji: ${cache.sessionRatePct ?? 0}%`,
-    `Ostatnia tura: ${cache.lastRatePct ?? 0}%`,
-    `Oszczędność: ${fmtUsd(cache.savingsUsd)}`,
+    t('pro.sessionAvg', { val: `${cache.sessionRatePct ?? 0}%` }),
+    t('pro.lastTurn', { val: `${cache.lastRatePct ?? 0}%` }),
+    `${t('chart.savings')}: ${fmtUsd(cache.savingsUsd)}`,
   ].join('\n');
 
   const trendHtml = Array.isArray(c.series) && c.series.length >= 2
@@ -3410,8 +4498,8 @@ function renderProContextView({ data, catView = 'donut', liveDiff } = {}) {
           ${renderStatusPill(c.status)}
         </div>
         <div class="card-actions">
-          <span class="card-meta">${c.turns ?? 0} ${turnsWord}${compactBadge}${durationBadge}</span>
-          <button type="button" id="copyReportBtn" class="copy-btn" title="Kopiuj raport diagnostyczny w formacie Markdown">Kopiuj MD</button>
+          <span class="card-meta">${c.turns ?? 0} ${esc(turnsWord)}${compactBadge}${durationBadge}</span>
+          <button type="button" id="copyReportBtn" class="copy-btn" title="${esc(t('copy.title'))}">${esc(t('copy.btn'))}</button>
         </div>
       </div>
 
@@ -3420,20 +4508,20 @@ function renderProContextView({ data, catView = 'donut', liveDiff } = {}) {
           pct: ctx.pct,
           color: col,
           centerText: `${Math.round(ctx.pct)}%`,
-          subText: 'kontekst',
+          subText: t('pro.contextSub'),
           thresholds: true,
         })}
         <div class="ctx-details">
           <div class="bar-track">
             <div class="bar-fill" style="width:${pctWidth.toFixed(1)}%;background:${col}"></div>
-            <span class="bar-tick hover-pt" style="left:72%" data-tip="Próg ostrzegawczy: 72%\nWarto rozważyć /compact"></span>
-            <span class="bar-tick hover-pt" style="left:85%" data-tip="Próg krytyczny: 85%\nZalecane natychmiastowe /compact"></span>
+            <span class="bar-tick hover-pt" style="left:72%" data-tip="${esc(t('pro.warnTickTip'))}"></span>
+            <span class="bar-tick hover-pt" style="left:85%" data-tip="${esc(t('pro.critTickTip'))}"></span>
           </div>
           <div class="ctx-nums">
             <span>${estPrefix}${fmtNum(ctx.used)} / ${fmtNum(ctx.max)}</span>
-            <span>wolne: <b>${estPrefix}${fmtNum(ctx.remaining)}</b></span>
+            <span>${esc(t('pro.freeLabel'))} <b>${estPrefix}${fmtNum(ctx.remaining)}</b></span>
           </div>
-          <div class="card-meta">Progi: 72% ostrzeżenie · 85% /compact</div>
+          <div class="card-meta">${esc(t('pro.thresholdsNote'))}</div>
         </div>
       </div>
 
@@ -3443,24 +4531,24 @@ function renderProContextView({ data, catView = 'donut', liveDiff } = {}) {
 
     <div class="kpi-grid">
       <div class="kpi">
-        <div class="kpi-label">Prędkość (TPS)</div>
+        <div class="kpi-label">${esc(t('pro.kpiTps'))}</div>
         <div class="kpi-value t-info">${fmtTps(speed.lastTps)}</div>
-        <div class="kpi-sub">Śr. sesji: ${fmtTps(speed.avgTps)}</div>
+        <div class="kpi-sub">${esc(t('pro.sessionAvgShort', { val: fmtTps(speed.avgTps) }))}</div>
       </div>
       <div class="kpi">
-        <div class="kpi-label">Opóźnienie (TTFT)</div>
+        <div class="kpi-label">${esc(t('pro.kpiTtft'))}</div>
         <div class="kpi-value">${fmtSec(speed.lastTtftSec)}</div>
-        <div class="kpi-sub">Śr. sesji: ${fmtSec(speed.avgTtftSec)}</div>
+        <div class="kpi-sub">${esc(t('pro.sessionAvgShort', { val: fmtSec(speed.avgTtftSec) }))}</div>
       </div>
       <div class="kpi hover-pt" data-tip="${esc(cacheTip)}">
         <div class="kpi-label">Prompt Cache</div>
         <div class="kpi-value t-ok">${cache.sessionRatePct ?? 0}%</div>
-        <div class="kpi-sub">Oszczędność: ${fmtUsd(cache.savingsUsd)}</div>
+        <div class="kpi-sub">${esc(t('chart.savings'))}: ${fmtUsd(cache.savingsUsd)}</div>
       </div>
       <div class="kpi">
-        <div class="kpi-label">Koszt (API ekw.)</div>
+        <div class="kpi-label">${esc(t('pro.kpiCost'))}</div>
         <div class="kpi-value">${fmtUsd(c.costUsd)}</div>
-        <div class="kpi-sub">Suma: ${fmtNum(tokens.total)} tok</div>
+        <div class="kpi-sub">${esc(t('pro.sumTok', { tok: fmtNum(tokens.total) }))}</div>
       </div>
     </div>
 
@@ -3476,23 +4564,23 @@ function renderProContextView({ data, catView = 'donut', liveDiff } = {}) {
  */
 function renderProAnalyticsView({ data, metric = 'tokens' } = {}) {
   if (!data) {
-    return '<div class="empty-state">Brak danych analitycznych.</div>';
+    return `<div class="empty-state">${esc(t('pro.noAnalytics'))}</div>`;
   }
 
-  const t = data.totals || {};
+  const totals = data.totals || {};
   const activeMetric = metric === 'cost' ? 'cost' : 'tokens';
-  const rangeLabel = RANGE_LABELS[data.range] || data.range || '';
-  const reqWord = pl(t.requests, 'zapytanie', 'zapytania', 'zapytań');
+  const rangeText = rangeLabel(data.range);
+  const reqWord = plEn(totals.requests, 'zapytanie', 'zapytania', 'zapytań', 'request', 'requests');
   const models = Array.isArray(data.models) ? data.models : [];
-  const modelsWord = pl(models.length, 'model', 'modele', 'modeli');
+  const modelsWord = plEn(models.length, 'model', 'modele', 'modeli', 'model', 'models');
   const convs = Array.isArray(data.recentConversations) ? data.recentConversations : [];
 
   const modelRows = models.map((m) => {
     const share = clampPct(m.sharePct);
     const tip = [
       m.model || 'Model',
-      `Udział kosztu: ${share.toFixed(1)}%`,
-      `Zapytania: ${m.requests ?? 0} · Tokeny: ${fmtNum(m.totalTokens)}`,
+      t('pro.costShare', { pct: share.toFixed(1) }),
+      `${t('pro.requests')}: ${m.requests ?? 0} · ${t('chart.tokens')}: ${fmtNum(m.totalTokens)}`,
       `Cache Hit: ${m.cacheHitPct ?? 0}% · TPS: ${fmtTps(m.avgTps)} · TTFT: ${fmtSec(m.avgTtftSec)}`,
     ].join('\n');
     return `
@@ -3509,11 +4597,12 @@ function renderProAnalyticsView({ data, metric = 'tokens' } = {}) {
   }).join('');
 
   const convRows = convs.slice(0, 14).map((conv) => {
-    const label = `${conv.isSubagent ? '↳ ' : ''}${conv.title || 'Rozmowa'}`;
-    const tip = `${label}\nTury: ${conv.turns ?? 0}\nTokeny: ${fmtNum(conv.totalTokens)}\nKoszt API: ${fmtUsd(conv.totalCost)}`;
+    const convTitle = conv.title ? localizeConvTitle(conv.title) : t('pro.chatFallback');
+    const label = `${conv.isSubagent ? '↳ ' : ''}${convTitle}`;
+    const tip = `${label}\n${t('pro.turns')}: ${conv.turns ?? 0}\n${t('chart.tokens')}: ${fmtNum(conv.totalTokens)}\n${t('pro.apiCost')}: ${fmtUsd(conv.totalCost)}`;
     return `
       <tr class="clickable hover-pt" data-open-conv="${esc(conv.id)}" data-tip="${esc(tip)}">
-        <td class="title-cell" title="${esc(conv.title || '')}">${esc(label)}</td>
+        <td class="title-cell" title="${esc(convTitle)}">${esc(label)}</td>
         <td class="num">${conv.turns ?? 0}</td>
         <td class="num">${fmtNum(conv.totalTokens)}</td>
         <td class="num">${fmtUsd(conv.totalCost)}</td>
@@ -3524,24 +4613,24 @@ function renderProAnalyticsView({ data, metric = 'tokens' } = {}) {
   return `
     <div class="kpi-grid">
       <div class="kpi">
-        <div class="kpi-label">Tokeny (${esc(rangeLabel)})</div>
-        <div class="kpi-value">${fmtNum(t.totalTokens)}</div>
-        <div class="kpi-sub">${t.requests ?? 0} ${reqWord} · Out: ${fmtNum(t.output)}</div>
+        <div class="kpi-label">${esc(t('pro.tokensRange', { range: rangeText }))}</div>
+        <div class="kpi-value">${fmtNum(totals.totalTokens)}</div>
+        <div class="kpi-sub">${totals.requests ?? 0} ${esc(reqWord)} · Out: ${fmtNum(totals.output)}</div>
       </div>
       <div class="kpi">
-        <div class="kpi-label">Koszt API (ekw.)</div>
-        <div class="kpi-value">${fmtUsd(t.costUsd)}</div>
-        <div class="kpi-sub">Cache: <span class="t-ok">−${fmtUsd(t.cacheSavingsUsd)}</span></div>
+        <div class="kpi-label">${esc(t('pro.apiCostEq'))}</div>
+        <div class="kpi-value">${fmtUsd(totals.costUsd)}</div>
+        <div class="kpi-sub">Cache: <span class="t-ok">−${fmtUsd(totals.cacheSavingsUsd)}</span></div>
       </div>
       <div class="kpi">
         <div class="kpi-label">Cache Hit</div>
-        <div class="kpi-value t-ok">${t.cacheHitPct ?? 0}%</div>
-        <div class="kpi-sub">${fmtNum(t.cacheRead)} tok</div>
+        <div class="kpi-value t-ok">${totals.cacheHitPct ?? 0}%</div>
+        <div class="kpi-sub">${fmtNum(totals.cacheRead)} tok</div>
       </div>
       <div class="kpi">
-        <div class="kpi-label">Śr. szybkość</div>
-        <div class="kpi-value t-info">${fmtTps(t.avgTps)}</div>
-        <div class="kpi-sub">TTFT: ${fmtSec(t.avgTtftSec)}</div>
+        <div class="kpi-label">${esc(t('pro.avgSpeed'))}</div>
+        <div class="kpi-value t-info">${fmtTps(totals.avgTps)}</div>
+        <div class="kpi-sub">TTFT: ${fmtSec(totals.avgTtftSec)}</div>
       </div>
     </div>
 
@@ -3549,43 +4638,43 @@ function renderProAnalyticsView({ data, metric = 'tokens' } = {}) {
 
     <div class="card">
       <div class="card-head">
-        <span class="card-label">Podział na modele</span>
-        <span class="card-meta">${models.length} ${modelsWord}</span>
+        <span class="card-label">${esc(t('pro.modelBreakdown'))}</span>
+        <span class="card-meta">${models.length} ${esc(modelsWord)}</span>
       </div>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
               <th>Model</th>
-              <th class="num">Zap.</th>
-              <th class="num">Tokeny</th>
+              <th class="num">${esc(t('pro.thReq'))}</th>
+              <th class="num">${esc(t('pro.thTokens'))}</th>
               <th class="num">Cache</th>
               <th class="num">TPS</th>
               <th class="num">TTFT</th>
-              <th class="num">Koszt ($)</th>
+              <th class="num">${esc(t('pro.thCostUsd'))}</th>
             </tr>
           </thead>
-          <tbody>${modelRows || '<tr><td colspan="7" class="empty-state">Brak danych</td></tr>'}</tbody>
+          <tbody>${modelRows || `<tr><td colspan="7" class="empty-state">${esc(t('basic.noData'))}</td></tr>`}</tbody>
         </table>
       </div>
     </div>
 
     <div class="card">
       <div class="card-head">
-        <span class="card-label">Ostatnie rozmowy</span>
-        <span class="card-meta">kliknij, aby otworzyć</span>
+        <span class="card-label">${esc(t('pro.recentChats'))}</span>
+        <span class="card-meta">${esc(t('pro.clickToOpen'))}</span>
       </div>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>Rozmowa</th>
-              <th class="num">Tury</th>
-              <th class="num">Tokeny</th>
-              <th class="num">Koszt ($)</th>
+              <th>${esc(t('pro.thChat'))}</th>
+              <th class="num">${esc(t('pro.turns'))}</th>
+              <th class="num">${esc(t('pro.thTokens'))}</th>
+              <th class="num">${esc(t('pro.thCostUsd'))}</th>
             </tr>
           </thead>
-          <tbody>${convRows || '<tr><td colspan="4" class="empty-state">Brak rozmów</td></tr>'}</tbody>
+          <tbody>${convRows || `<tr><td colspan="4" class="empty-state">${esc(t('pro.noChats'))}</td></tr>`}</tbody>
         </table>
       </div>
     </div>
@@ -3598,20 +4687,20 @@ function renderProAnalyticsView({ data, metric = 'tokens' } = {}) {
 function renderProQuotaView({ quota } = {}) {
   const groups = quota?.data?.groups || [];
   const errorBanner = quota?.error
-    ? `<div class="alert-banner danger">Nie udało się odświeżyć limitów: ${esc(quota.error)}${groups.length ? ' (wyświetlane ostatnie zapisane dane).' : '.'}</div>`
+    ? `<div class="alert-banner danger">${esc(t('pro.quotaErrPrefix', { err: quota.error }))}${groups.length ? esc(t('pro.quotaErrCached')) : '.'}</div>`
     : '';
 
   if (!groups.length) {
-    return `${errorBanner}<div class="empty-state">${esc(quota?.error || 'Brak danych o limitach (quota).')}</div>`;
+    return `${errorBanner}<div class="empty-state">${esc(quota?.error || t('pro.quotaNoData'))}</div>`;
   }
 
   const fetchedStamp = quota?.fetchedAt
-    ? new Date(quota.fetchedAt).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    ? new Date(quota.fetchedAt).toLocaleTimeString(getLocaleTag(), { hour: '2-digit', minute: '2-digit', second: '2-digit' })
     : '';
   const isCached = Boolean(quota?.error || quota?.fromCache);
   const cardMetaText = isCached
-    ? (fetchedStamp ? `Bufor · ${fetchedStamp}` : 'Bufor')
-    : (fetchedStamp ? `Na żywo · ${fetchedStamp}` : 'Na żywo');
+    ? (fetchedStamp ? `${t('pro.cacheWord')} · ${fetchedStamp}` : t('pro.cacheWord'))
+    : (fetchedStamp ? `${t('pro.liveWord')} · ${fetchedStamp}` : t('pro.liveWord'));
 
   const cards = groups.map((g) => {
     const descHtml = g.description
@@ -3657,9 +4746,9 @@ function renderProQuotaView({ quota } = {}) {
   const rulesCard = `
     <div class="card">
       <div class="card-head">
-        <span class="card-label">Zasady limitów Antigravity</span>
+        <span class="card-label">${esc(t('pro.quotaRulesTitle'))}</span>
       </div>
-      <div class="card-meta">W ramach każdej grupy modele dzielą wspólny limit 5-godzinny oraz tygodniowy (zużycie jest proporcjonalne do kosztu tokenów). Limit 5h wygładza bieżące obciążenie, a tygodniowy wynika z planu konta.</div>
+      <div class="card-meta">${esc(t('pro.quotaRulesDesc'))}</div>
     </div>
   `;
 
@@ -3671,10 +4760,11 @@ function renderProQuotaView({ quota } = {}) {
 
   // --- ui/views-agents.mjs ---
   const __viewsAgents = (() => {
-// Dedicated Subagents Panel view renderer (Basic & Pro) for Internal DevTools v2.1.
+// Dedicated Subagents Panel view renderer (Basic & Pro) for Internal DevTools v2.3.
 // Zero-dependency ES module returning escaped HTML strings; event binding lives in controller.mjs.
 
-const { agentTypeMeta, esc, fmtDuration, fmtNum, fmtTps, fmtUsd, humanStatusCopy, pl } = __fmt;
+const { plEn, t } = __i18n;
+const { agentTypeMeta, esc, fmtDuration, fmtNum, fmtTps, fmtUsd, formatSubagentActivity, humanStatusCopy, localizeConvTitle } = __fmt;
 const { renderAgentTimelineGantt, renderAgentTopology } = __charts;
 function toIdSet(value) {
   if (value instanceof Set) return value;
@@ -3748,28 +4838,28 @@ function renderSummaryHero({ subagents, tree, isPro, activeFilter, activeCount }
   const liveTone = activeCount > 0 ? 'live' : 'done';
   const liveDot = activeCount > 0 ? '<span class="live-dot-sm" aria-hidden="true"></span>' : '';
   const liveText = activeCount > 0
-    ? `${activeCount} pracuje na żywo`
-    : 'Wszyscy gotowi ✓';
+    ? t('agents.liveCount', { n: activeCount })
+    : t('agents.allReady');
 
-  const title = isPro ? 'Panel podagentów' : 'Zespół pomocników';
-  const totalLabel = isPro ? 'Podagenci' : 'Pomocnicy';
-  const totalSub = `${waveCount} ${pl(waveCount, 'fala', 'fale', 'fal')}`;
-  const activeLabel = 'Aktywni teraz';
-  const activeSub = activeCount > 0 ? 'praca równoległa' : 'wszystko zakończone';
+  const title = isPro ? t('agents.panelPro') : t('agents.panelBasic');
+  const totalLabel = isPro ? t('agents.subsLabel') : t('agents.helpersLabel');
+  const totalSub = `${waveCount} ${plEn(waveCount, 'fala', 'fale', 'fal', 'wave', 'waves')}`;
+  const activeLabel = t('agents.activeNow');
+  const activeSub = activeCount > 0 ? t('agents.parallelWork') : t('agents.allFinished');
 
   const thirdStat = isPro
     ? `
-      <div class="agents-summary-stat hover-pt" data-tip="${esc(`Łączne zużycie wszystkich podagentów\nTokeny: ${fmtNum(subTokensSum)} (${subTokenShare}% całości)\nKoszt API: ${fmtUsd(subCostSum)} (${subCostShare}% całości)`)}">
-        <span>Zużycie zespołu</span>
+      <div class="agents-summary-stat hover-pt" data-tip="${esc(t('agents.teamUsageTip', { tok: fmtNum(subTokensSum), tokShare: subTokenShare, cost: fmtUsd(subCostSum), costShare: subCostShare }))}">
+        <span>${esc(t('agents.teamUsage'))}</span>
         <strong class="mono">${esc(fmtNum(subTokensSum))}</strong>
         <small>${esc(fmtUsd(subCostSum))} · ${subTokenShare}%</small>
       </div>
     `
     : `
-      <div class="agents-summary-stat hover-pt" data-tip="${esc(`Orientacyjna wartość pracy wykonanej przez pomocników w tej rozmowie.\nUdział w całym zadaniu: ${subCostShare || subTokenShare}%`)}">
-        <span>Szac. wartość</span>
+      <div class="agents-summary-stat hover-pt" data-tip="${esc(t('agents.estValueTip', { share: subCostShare || subTokenShare }))}">
+        <span>${esc(t('agents.estValueShort'))}</span>
         <strong>${esc(fmtUsd(subCostSum))}</strong>
-        <small>Udział: ${subCostShare || subTokenShare}%</small>
+        <small>${esc(t('agents.shareInline', { pct: subCostShare || subTokenShare }))}</small>
       </div>
     `;
 
@@ -3799,10 +4889,10 @@ function renderSummaryHero({ subagents, tree, isPro, activeFilter, activeCount }
       </div>
 
       <div class="filter-bar">
-        <div class="seg-group" id="agentFilterGroup" role="group" aria-label="Filtr listy agentów">
-          <button type="button" class="seg${fLatest ? ' active' : ''}" data-agent-filter="latest" aria-pressed="${fLatest}">Ostatnia fala</button>
-          <button type="button" class="seg${fActive ? ' active' : ''}" data-agent-filter="active" aria-pressed="${fActive}">Aktywni (${activeCount})</button>
-          <button type="button" class="seg${fAll ? ' active' : ''}" data-agent-filter="all" aria-pressed="${fAll}">Wszyscy (${subagents.length})</button>
+        <div class="seg-group" id="agentFilterGroup" role="group" aria-label="${esc(t('agents.filterAria'))}">
+          <button type="button" class="seg${fLatest ? ' active' : ''}" data-agent-filter="latest" aria-pressed="${fLatest}">${esc(t('agents.filterLatest'))}</button>
+          <button type="button" class="seg${fActive ? ' active' : ''}" data-agent-filter="active" aria-pressed="${fActive}">${esc(t('agents.filterActive', { n: activeCount }))}</button>
+          <button type="button" class="seg${fAll ? ' active' : ''}" data-agent-filter="all" aria-pressed="${fAll}">${esc(t('agents.filterAll', { n: subagents.length }))}</button>
         </div>
       </div>
     </section>
@@ -3817,7 +4907,7 @@ function renderSubagentCard(s, { isPro, newSet, doneSet }) {
   if (newSet.has(s.id)) classes.push('is-new');
   if (doneSet.has(s.id)) classes.push('is-just-done');
 
-  const roleTitle = s.title || (isPro ? 'Podagent' : 'Pomocnik');
+  const roleTitle = localizeConvTitle(s.title) || (isPro ? t('agents.subFallback') : t('agents.helperFallback'));
   const sharePct = isPro
     ? clampPct(s.tokenSharePct ?? s.costSharePct ?? 0)
     : clampPct(s.costSharePct || s.tokenSharePct || 0);
@@ -3834,7 +4924,8 @@ function renderSubagentCard(s, { isPro, newSet, doneSet }) {
     ? `<div class="agent-task hover-pt" data-tip="${esc(s.taskSummary)}">${esc(s.taskSummary)}</div>`
     : '';
 
-  const activityText = s.currentActivity || (status === 'running' ? 'Pracuje nad zadaniem…' : 'Gotowy do dalszej pracy');
+  const formattedActivity = formatSubagentActivity(s);
+  const activityText = formattedActivity || (status === 'running' ? t('agents.workingTask') : t('agents.readyForMore'));
   const activityDot = status === 'running'
     ? '<span class="live-dot-sm" aria-hidden="true"></span>'
     : `<span class="live-dot-sm" style="background:${dotColor};animation:none;" aria-hidden="true"></span>`;
@@ -3853,38 +4944,38 @@ function renderSubagentCard(s, { isPro, newSet, doneSet }) {
     const tools = Math.max(0, Number(s.toolCallsCount) || 0);
     metricsHtml = `
       <span class="agent-metric-chip">${esc(s.model || '—')}</span>
-      <span class="agent-metric-chip mono">${turns} ${esc(pl(turns, 'tura', 'tury', 'tur'))} · ${tools} narz.</span>
+      <span class="agent-metric-chip mono">${turns} ${esc(plEn(turns, 'tura', 'tury', 'tur', 'turn', 'turns'))} · ${tools} ${esc(t('agents.toolsShort'))}</span>
       <span class="agent-metric-chip mono">${esc(fmtNum(s.totalTokens))} (${Math.round(clampPct(s.tokenSharePct))}%)</span>
       <span class="agent-metric-chip mono t-ok">Cache ${Math.round(clampPct(s.cacheRatePct))}%</span>
       <span class="agent-metric-chip mono">${esc(fmtUsd(s.costUsd))}</span>
     `;
     cardTip = [
       roleTitle,
-      `Typ: ${meta.label} · Model: ${s.model || '—'}`,
-      `Status: ${status === 'running' ? 'LIVE' : status === 'killed' ? 'STOP' : 'DONE'} · Czas: ${fmtDuration(s.durationSec)}`,
-      `Tury: ${turns} · Narzędzia: ${tools}`,
-      `Tokeny: ${fmtNum(s.totalTokens)} (${s.tokenSharePct ?? 0}%) · Cache: ${s.cacheRatePct ?? 0}%`,
-      `TPS: ${fmtTps(s.avgTps)} · Koszt: ${fmtUsd(s.costUsd)} (${s.costSharePct ?? 0}%)`,
-      s.taskSummary ? `Zadanie: ${s.taskSummary}` : '',
-      'Kliknij, aby otworzyć szczegóły sesji',
+      `${t('chart.type')}: ${meta.label} · ${t('chart.model')}: ${s.model || '—'}`,
+      `${t('chart.status')}: ${status === 'running' ? 'LIVE' : status === 'killed' ? 'STOP' : 'DONE'} · ${t('chart.duration')}: ${fmtDuration(s.durationSec)}`,
+      `${t('pro.turns')}: ${turns} · ${t('agents.toolsFull')}: ${tools}`,
+      `${t('chart.tokens')}: ${fmtNum(s.totalTokens)} (${s.tokenSharePct ?? 0}%) · ${t('chart.cache')}: ${s.cacheRatePct ?? 0}%`,
+      `TPS: ${fmtTps(s.avgTps)} · ${t('chart.cost')}: ${fmtUsd(s.costUsd)} (${s.costSharePct ?? 0}%)`,
+      s.taskSummary ? `${t('agents.task')}: ${s.taskSummary}` : '',
+      t('agents.clickOpenSession'),
     ].filter(Boolean).join('\n');
   } else {
     metricsHtml = `
-      <span class="agent-metric-chip">Czas: ${esc(fmtDuration(s.durationSec))}</span>
-      <span class="agent-metric-chip">Udział: ${Math.round(sharePct)}%</span>
-      <span class="agent-metric-chip" style="margin-left:auto;color:var(--brand-accent);border-color:color-mix(in srgb, var(--brand-accent) 30%, transparent);">Podgląd →</span>
+      <span class="agent-metric-chip">${esc(t('chart.duration'))}: ${esc(fmtDuration(s.durationSec))}</span>
+      <span class="agent-metric-chip">${esc(t('agents.shareInline', { pct: Math.round(sharePct) }))}</span>
+      <span class="agent-metric-chip" style="margin-left:auto;color:var(--brand-accent);border-color:color-mix(in srgb, var(--brand-accent) 30%, transparent);">${esc(t('agents.previewLink'))}</span>
     `;
     cardTip = [
       roleTitle,
-      `Status: ${humanStatusCopy(status).label}`,
-      `Czas pracy: ${fmtDuration(s.durationSec)} · Udział: ${Math.round(sharePct)}%`,
-      s.currentActivity ? `Ostatni krok: ${s.currentActivity}` : '',
-      'Kliknij, aby zajrzeć do szczegółów pracy',
+      `${t('chart.status')}: ${humanStatusCopy(status).label}`,
+      `${t('chart.workTime')}: ${fmtDuration(s.durationSec)} · ${t('agents.shareInline', { pct: Math.round(sharePct) })}`,
+      formattedActivity ? `${t('agents.lastStep')}: ${formattedActivity}` : '',
+      t('agents.clickInspectWork'),
     ].filter(Boolean).join('\n');
   }
 
   return `
-    <div class="${classes.join(' ')}" data-open-conv="${esc(s.id)}" data-tip="${esc(cardTip)}" role="button" tabindex="0">
+    <div class="${classes.join(' ')}" data-open-conv="${esc(s.id)}" data-tip="${esc(cardTip)}" data-tip-color="${esc(meta.color)}" role="button" tabindex="0">
       <div class="agent-card-head">
         <span class="agent-type-badge" style="${badgeStyle}" title="${esc(meta.label)}">
           ${meta.iconSvg}
@@ -3911,16 +5002,16 @@ function renderComparisonTable(displayed) {
   if (displayed.length < 2) return '';
 
   const rows = displayed.map((s) => {
-    const roleTitle = s.title || 'Podagent';
+    const roleTitle = localizeConvTitle(s.title) || t('agents.subFallback');
     const dot = s.status === 'running'
-      ? '<span class="live-dot-sm" aria-label="Pracuje"></span> '
+      ? `<span class="live-dot-sm" aria-label="${esc(t('agents.workingAria'))}"></span> `
       : '';
     const tip = [
       roleTitle,
-      `Model: ${s.model || '—'}`,
-      `Status: ${s.status === 'running' ? 'LIVE' : s.status === 'killed' ? 'STOP' : 'IDLE'} · Czas: ${fmtDuration(s.durationSec)}`,
+      `${t('chart.model')}: ${s.model || '—'}`,
+      `${t('chart.status')}: ${s.status === 'running' ? 'LIVE' : s.status === 'killed' ? 'STOP' : 'IDLE'} · ${t('chart.duration')}: ${fmtDuration(s.durationSec)}`,
       `Input: ${fmtNum(s.inputUncached)} · Cache: ${fmtNum(s.cacheRead)} · Out: ${fmtNum(s.output)}`,
-      `Oszczędność cache: ${fmtUsd(s.cacheSavingsUsd)}`,
+      `${t('agents.cacheSavings')}: ${fmtUsd(s.cacheSavingsUsd)}`,
     ].join('\n');
 
     return `
@@ -3940,21 +5031,21 @@ function renderComparisonTable(displayed) {
   return `
     <section class="card">
       <div class="card-head">
-        <span class="card-label">Porównanie podagentów</span>
-        <span class="card-meta">${displayed.length} ${esc(pl(displayed.length, 'wpis', 'wpisy', 'wpisów'))} · kliknij wiersz</span>
+        <span class="card-label">${esc(t('agents.compareTitle'))}</span>
+        <span class="card-meta">${displayed.length} ${esc(plEn(displayed.length, 'wpis', 'wpisy', 'wpisów', 'entry', 'entries'))} · ${esc(t('agents.clickRow'))}</span>
       </div>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>Rola</th>
-              <th>Model</th>
-              <th class="num">Tury</th>
-              <th class="num">Narz.</th>
-              <th class="num">Tokeny</th>
-              <th class="num">Cache</th>
+              <th>${esc(t('agents.thRole'))}</th>
+              <th>${esc(t('chart.model'))}</th>
+              <th class="num">${esc(t('pro.turns'))}</th>
+              <th class="num">${esc(t('agents.thTools'))}</th>
+              <th class="num">${esc(t('chart.tokens'))}</th>
+              <th class="num">${esc(t('chart.cache'))}</th>
               <th class="num">TPS</th>
-              <th class="num">Koszt</th>
+              <th class="num">${esc(t('chart.cost'))}</th>
             </tr>
           </thead>
           <tbody>${rows}</tbody>
@@ -3977,7 +5068,7 @@ function renderAgentsView({ data, mode = 'basic', filter = 'latest', liveDiff } 
   if (!conv) {
     return `
       <section class="card">
-        <div class="empty-state">Wybierz rozmowę powyżej, aby zobaczyć aktywność ${isPro ? 'podagentów' : 'zespołu pomocników'}.</div>
+        <div class="empty-state">${esc(t(isPro ? 'agents.selectChatEmptyPro' : 'agents.selectChatEmptyBasic'))}</div>
       </section>
     `;
   }
@@ -3989,13 +5080,11 @@ function renderAgentsView({ data, mode = 'basic', filter = 'latest', liveDiff } 
     return `
       <section class="card">
         <div class="card-head">
-          <span class="card-label">${isPro ? 'Panel podagentów' : 'Zespół pomocników'}</span>
-          <span class="status-pill idle">Brak aktywnych</span>
+          <span class="card-label">${esc(t(isPro ? 'agents.panelPro' : 'agents.panelBasic'))}</span>
+          <span class="status-pill idle">${esc(t('agents.noneActive'))}</span>
         </div>
         <div class="empty-state">
-          ${isPro
-            ? 'Ta sesja nie uruchomiła jeszcze żadnych podagentów. Gdy koordynator powoła pomocników, zobaczysz tutaj na żywo ich topologię, oś czasu (Gantt), narzędzia oraz koszty.'
-            : 'Gdy zadanie jest większe, główny asystent może poprosić o wsparcie pomocników — pojawią się tutaj na żywo z opisem swojej pracy.'}
+          ${esc(t(isPro ? 'agents.emptyPro' : 'agents.emptyBasic'))}
         </div>
       </section>
     `;
@@ -4013,7 +5102,7 @@ function renderAgentsView({ data, mode = 'basic', filter = 'latest', liveDiff } 
 
   const rootNode = {
     id: conv.id,
-    title: isPro ? conv.title || 'Główny agent' : 'Główny asystent',
+    title: isPro ? (localizeConvTitle(conv.title) || t('chart.mainAgent')) : t('chart.mainAssistant'),
     model: conv.model,
     status: tree.rootStatus || conv.status || 'idle',
     durationSec: tree.rootDurationSec ?? conv.durationSec ?? null,
@@ -4036,7 +5125,7 @@ function renderAgentsView({ data, mode = 'basic', filter = 'latest', liveDiff } 
     return `
       ${summaryHtml}
       <section class="card">
-        <div class="empty-state">Żaden agent nie pracuje w tej chwili — przełącz na Ostatnią falę lub Wszystkich.</div>
+        <div class="empty-state">${esc(t('agents.noneRunningNow'))}</div>
       </section>
     `;
   }
@@ -4045,8 +5134,8 @@ function renderAgentsView({ data, mode = 'basic', filter = 'latest', liveDiff } 
     ? `
       <section class="card">
         <div class="card-head">
-          <span class="card-label">${isPro ? 'Topologia fali' : 'Jak podzielona jest praca'}</span>
-          <span class="card-meta">${topoList.length} ${esc(pl(topoList.length, isPro ? 'podagent' : 'pomocnik', isPro ? 'podagentów' : 'pomocników', isPro ? 'podagentów' : 'pomocników'))}</span>
+          <span class="card-label">${esc(t(isPro ? 'agents.waveTopology' : 'agents.howSplit'))}</span>
+          <span class="card-meta">${topoList.length} ${esc(isPro ? plEn(topoList.length, 'podagent', 'podagentów', 'podagentów', 'subagent', 'subagents') : plEn(topoList.length, 'pomocnik', 'pomocników', 'pomocników', 'helper', 'helpers'))}</span>
         </div>
         ${renderAgentTopology({
           root: rootNode,
@@ -4064,8 +5153,8 @@ function renderAgentsView({ data, mode = 'basic', filter = 'latest', liveDiff } 
     ? `
       <section class="card">
         <div class="card-head">
-          <span class="card-label">Oś czasu wykonania (Gantt)</span>
-          <span class="card-meta">równoległe okna pracy</span>
+          <span class="card-label">${esc(t('agents.ganttTitle'))}</span>
+          <span class="card-meta">${esc(t('agents.ganttSub'))}</span>
         </div>
         ${renderAgentTimelineGantt(displayed)}
       </section>
@@ -4094,6 +5183,7 @@ function renderAgentsView({ data, mode = 'basic', filter = 'latest', liveDiff } 
 
   // --- ui/controller.mjs ---
   const __controller = (() => {
+const { getLang, getLocaleTag, setLang, t } = __i18n;
 const { buildSessionMarkdownReport } = __fmt;
 const { createConvPicker } = __convPicker;
 const { initTooltips } = __tooltip;
@@ -4125,6 +5215,10 @@ const state = {
   lastAnalyticsData: null,
   lastQuotaData: null,
   lastQuotaFetchedAt: 0,
+  lastStatusLive: true,
+  lastStatusTime: null,
+  lastStatusErrorKey: null,
+  lastStatusErrorMsg: '',
   prevSubagentStatusByConv: new Map(),
 };
 
@@ -4169,6 +5263,31 @@ function setStatus(live, text) {
   $('liveDot')?.classList.toggle('offline', !live);
   const el = $('statusLine');
   if (el) el.textContent = text;
+}
+
+function setLiveStatus(live) {
+  state.lastStatusLive = live;
+  state.lastStatusTime = new Date();
+  state.lastStatusErrorKey = null;
+  state.lastStatusErrorMsg = '';
+  setStatus(live, `${statusPrefix()} · ${state.lastStatusTime.toLocaleTimeString(getLocaleTag())}`);
+}
+
+function setErrorStatus(key, msg) {
+  state.lastStatusLive = false;
+  state.lastStatusErrorKey = key;
+  state.lastStatusErrorMsg = msg;
+  setStatus(false, t(key, { msg }));
+}
+
+function refreshStatusLine() {
+  if (state.lastStatusErrorKey) {
+    setStatus(false, t(state.lastStatusErrorKey, { msg: state.lastStatusErrorMsg }));
+  } else if (state.lastStatusTime) {
+    setStatus(state.lastStatusLive, `${statusPrefix()} · ${state.lastStatusTime.toLocaleTimeString(getLocaleTag())}`);
+  } else {
+    setStatus(true, t('status.connecting'));
+  }
 }
 
 let tooltipCtrl = { hide() {} };
@@ -4238,8 +5357,8 @@ function syncAgentsTabBadge(conv) {
   badge.classList.toggle('live', active > 0);
   badge.textContent = active > 0 ? `${active}/${total}` : String(total);
   badge.title = active > 0
-    ? `${active} aktywnych z ${total} podagentów`
-    : `${total} podagentów w tej rozmowie`;
+    ? t('tab.agentsBadgeActive', { active, total })
+    : t('tab.agentsBadgeTotal', { total });
 }
 
 function computeSubagentLiveDiff(conv) {
@@ -4262,14 +5381,14 @@ function computeSubagentLiveDiff(conv) {
         newIds.add(s.id);
         showToast({
           tone: 'live',
-          title: state.mode === 'basic' ? 'Dołączył pomocnik' : 'Subagent uruchomiony',
+          title: state.mode === 'basic' ? t('toast.spawn.basic') : t('toast.spawn.pro'),
           body: s.title,
         });
       } else if (prevStatus === 'running' && s.status !== 'running') {
         justFinishedIds.add(s.id);
         showToast({
           tone: 'done',
-          title: state.mode === 'basic' ? 'Pomocnik zakończył' : 'Subagent zakończył',
+          title: state.mode === 'basic' ? t('toast.done.basic') : t('toast.done.pro'),
           body: s.title,
         });
       }
@@ -4286,6 +5405,50 @@ async function apiGet(path) {
   return res.json();
 }
 
+function syncLangUi() {
+  const lang = getLang();
+  document.documentElement.lang = lang;
+
+  const langBtn = $('langToggle');
+  if (langBtn) {
+    langBtn.textContent = lang.toUpperCase();
+    langBtn.title = t('lang.title');
+    langBtn.setAttribute('aria-label', t('lang.aria'));
+  }
+
+  const modeSwitch = $('modeSwitch');
+  if (modeSwitch) {
+    modeSwitch.setAttribute('aria-label', t('mode.aria'));
+    modeSwitch.title = t('mode.title');
+  }
+  const modeBasicBtn = $('modeBasicBtn');
+  const modeProBtn = $('modeProBtn');
+  if (modeBasicBtn) modeBasicBtn.textContent = t('mode.basic');
+  if (modeProBtn) modeProBtn.textContent = t('mode.pro');
+
+  const autoToggle = $('autoToggle');
+  if (autoToggle) {
+    autoToggle.title = state.autoRefresh ? t('auto.onTitle') : t('auto.offTitle');
+    autoToggle.setAttribute('aria-label', t('auto.aria'));
+  }
+
+  const refreshBtn = $('refreshBtn');
+  if (refreshBtn) {
+    refreshBtn.title = t('refresh.title');
+    refreshBtn.setAttribute('aria-label', t('refresh.aria'));
+  }
+
+  const tabsNav = document.querySelector('.tabs');
+  if (tabsNav) tabsNav.setAttribute('aria-label', t('tabs.aria'));
+
+  const rangeAllBtn = $('rangeAllBtn');
+  const metricTokensBtn = $('metricTokensBtn');
+  const metricCostBtn = $('metricCostBtn');
+  if (rangeAllBtn) rangeAllBtn.textContent = t('range.all');
+  if (metricTokensBtn) metricTokensBtn.textContent = t('metric.tokens');
+  if (metricCostBtn) metricCostBtn.textContent = t('metric.cost');
+}
+
 function syncModeUi() {
   const isAdv = state.mode === 'advanced';
   const shell = $('hudShell');
@@ -4293,17 +5456,17 @@ function syncModeUi() {
 
   const titleEl = $('brandTitle');
   const badgeEl = $('internalBadge');
-  if (titleEl) titleEl.textContent = isAdv ? 'AGY Internal' : 'AGY Asystent';
+  if (titleEl) titleEl.textContent = isAdv ? t('brand.pro') : t('brand.basic');
   if (badgeEl) badgeEl.hidden = !isAdv;
 
   const tabCtx = $('tabBtnContext');
   const tabAgt = $('tabAgentsLabel');
   const tabAna = $('tabBtnAnalytics');
   const tabQuo = $('tabBtnQuota');
-  if (tabCtx) tabCtx.textContent = isAdv ? 'Kontekst' : 'Przegląd';
-  if (tabAgt) tabAgt.textContent = isAdv ? 'Agenci' : 'Zespół';
-  if (tabAna) tabAna.textContent = isAdv ? 'Koszty' : 'Aktywność';
-  if (tabQuo) tabQuo.textContent = 'Limity';
+  if (tabCtx) tabCtx.textContent = isAdv ? t('tab.context.pro') : t('tab.context.basic');
+  if (tabAgt) tabAgt.textContent = isAdv ? t('tab.agents.pro') : t('tab.agents.basic');
+  if (tabAna) tabAna.textContent = isAdv ? t('tab.analytics.pro') : t('tab.analytics.basic');
+  if (tabQuo) tabQuo.textContent = t('tab.quota');
 
   const metricGroup = $('metricGroup');
   if (metricGroup) metricGroup.hidden = !isAdv;
@@ -4312,6 +5475,20 @@ function syncModeUi() {
     const active = btn.dataset.mode === state.mode;
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-pressed', String(active));
+  });
+}
+
+function toggleLang() {
+  const next = getLang() === 'pl' ? 'en' : 'pl';
+  setLang(next);
+  hideTooltip();
+  runViewTransition(() => {
+    syncLangUi();
+    syncModeUi();
+    syncConvPicker();
+    syncAgentsTabBadge(state.lastConvData?.conversation);
+    rerenderCurrent();
+    refreshStatusLine();
   });
 }
 
@@ -4326,6 +5503,7 @@ function setMode(next) {
     syncModeUi();
     syncConvPicker();
     rerenderCurrent();
+    refreshStatusLine();
   });
 }
 
@@ -4410,18 +5588,18 @@ function bindDynamicActions(root) {
       const md = buildSessionMarkdownReport(conv);
       try {
         await navigator.clipboard.writeText(md);
-        copyBtn.textContent = 'Skopiowano ✓';
+        copyBtn.textContent = t('copy.done');
         copyBtn.classList.add('copied');
         setTimeout(() => {
           if (copyBtn.isConnected) {
-            copyBtn.textContent = 'Kopiuj MD';
+            copyBtn.textContent = t('copy.btn');
             copyBtn.classList.remove('copied');
           }
         }, 1800);
       } catch {
-        copyBtn.textContent = 'Błąd kopiowania';
+        copyBtn.textContent = t('copy.err');
         setTimeout(() => {
-          if (copyBtn.isConnected) copyBtn.textContent = 'Kopiuj MD';
+          if (copyBtn.isConnected) copyBtn.textContent = t('copy.btn');
         }, 1800);
       }
     });
@@ -4522,7 +5700,7 @@ function setRefreshingUi(active) {
 }
 
 function statusPrefix() {
-  return state.mode === 'advanced' ? 'Internal Runtime' : 'Na żywo';
+  return state.mode === 'advanced' ? t('status.livePro') : t('status.liveBasic');
 }
 
 async function refresh(force = false, { animate = false } = {}) {
@@ -4564,22 +5742,23 @@ async function refresh(force = false, { animate = false } = {}) {
         },
         { animate: animate || hasLiveChange }
       );
-      setStatus(data.sync?.live !== false, `${statusPrefix()} · ${new Date().toLocaleTimeString('pl-PL')}`);
+      setLiveStatus(data.sync?.live !== false);
     } else if (targetTab === 'analytics') {
       const analytics = await apiGet(`/api/analytics?range=${encodeURIComponent(state.range)}${f}`);
       if (seq !== state.reqSeq || state.tab !== 'analytics') return;
       runViewTransition(() => renderAnalyticsView(analytics), { animate });
-      setStatus(analytics.sync?.live !== false, `${statusPrefix()} · ${new Date().toLocaleTimeString('pl-PL')}`);
+      setLiveStatus(analytics.sync?.live !== false);
     } else {
       const q = await apiGet(`/api/quota${force ? '?force=1' : ''}`);
       if (seq !== state.reqSeq || state.tab !== 'quota') return;
       if (!q?.error) state.lastQuotaFetchedAt = Date.now();
       runViewTransition(() => renderQuotaView(q), { animate });
-      setStatus(!q.error, q.error ? `Błąd limitów: ${q.error}` : `${statusPrefix()} · ${new Date().toLocaleTimeString('pl-PL')}`);
+      if (q.error) setErrorStatus('status.quotaErr', q.error);
+      else setLiveStatus(true);
     }
   } catch (err) {
     if (seq !== state.reqSeq) return;
-    setStatus(false, `Błąd połączenia: ${err.message}`);
+    setErrorStatus('status.connErr', err.message);
   } finally {
     if (seq === state.reqSeq) {
       state.inFlight = false;
@@ -4643,6 +5822,8 @@ $('metricGroup')?.querySelectorAll('.seg').forEach((btn) => {
   });
 });
 
+$('langToggle')?.addEventListener('click', toggleLang);
+
 $('refreshBtn')?.addEventListener('click', () => refresh(true));
 
 $('autoToggle')?.addEventListener('click', () => {
@@ -4654,8 +5835,8 @@ $('autoToggle')?.addEventListener('click', () => {
   if (toggle) {
     toggle.setAttribute('aria-pressed', String(state.autoRefresh));
     toggle.title = state.autoRefresh
-      ? 'Auto-odświeżanie co 5s (aktywne)'
-      : 'Auto-odświeżanie wyłączone (kliknij, aby włączyć)';
+      ? t('auto.onTitle')
+      : t('auto.offTitle');
   }
   resetAutoTimer();
 });
@@ -4668,6 +5849,7 @@ window.addEventListener('keydown', (e) => {
   else if (e.key === '3') { switchTab('analytics', { animate: true }); refresh(false); }
   else if (e.key === '4') { switchTab('quota', { animate: true }); refresh(false); }
   else if (e.key.toLowerCase() === 'm') { setMode(state.mode === 'basic' ? 'advanced' : 'basic'); }
+  else if (e.key.toLowerCase() === 'l') { toggleLang(); }
   else if (e.key.toLowerCase() === 'r') { refresh(true); }
 });
 
@@ -4679,7 +5861,9 @@ new MutationObserver(() => syncThemeTone()).observe(document.documentElement, {
 window.matchMedia?.('(prefers-color-scheme: light)').addEventListener?.('change', syncThemeTone);
 
 syncThemeTone();
+syncLangUi();
 syncModeUi();
+setStatus(true, t('status.connecting'));
 syncConvToolbarVisibility();
 refresh(true);
 resetAutoTimer();

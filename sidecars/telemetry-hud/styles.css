@@ -360,6 +360,20 @@ html, body {
 
 .live-chip.active { color: var(--ok); }
 
+.lang-btn {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  min-width: 28px;
+  padding: 0 5px;
+  color: var(--fg-2);
+}
+
+.lang-btn:hover {
+  color: var(--fg);
+}
+
 /* Toast stack (entry/exit via @starting-style + transition-behavior: allow-discrete) */
 .toast-stack {
   display: flex;

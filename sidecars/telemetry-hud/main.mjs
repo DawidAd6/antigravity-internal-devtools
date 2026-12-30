@@ -52,6 +52,7 @@ app.api(
 );
 
 app.api('/app.js', serveJs('app.js'), 'GET');
+app.api('/ui/i18n.mjs', serveJs('ui/i18n.mjs'), 'GET');
 app.api('/ui/formatters.mjs', serveJs('ui/formatters.mjs'), 'GET');
 app.api('/ui/charts.mjs', serveJs('ui/charts.mjs'), 'GET');
 app.api('/ui/conv-picker.mjs', serveJs('ui/conv-picker.mjs'), 'GET');

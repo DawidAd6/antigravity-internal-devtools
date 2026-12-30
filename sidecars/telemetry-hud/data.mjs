@@ -590,7 +590,7 @@ function cleanTaskSummary(rawContent) {
 }
 
 function describeToolCall(tc) {
-  if (!tc || !tc.name) return '';
+  if (!tc || !tc.name) return null;
   const name = String(tc.name);
   const args = tc.args || {};
   const stripQ = (v) => String(v || '').replace(/^"|"$/g, '');
@@ -598,26 +598,39 @@ function describeToolCall(tc) {
     const s = stripQ(p).replace(/\\/g, '/');
     return s.split('/').filter(Boolean).pop() || s;
   };
-  if (name === 'read_file' && args.Path) return `Czyta ${baseName(args.Path)}`;
-  if (name === 'edit_file' && args.Path) return `Edytuje ${baseName(args.Path)}`;
-  if (name === 'write_file' && args.Path) return `Zapisuje ${baseName(args.Path)}`;
+  if (name === 'read_file' && args.Path) {
+    const target = baseName(args.Path);
+    return { kind: 'read', target, text: `Czyta ${target}` };
+  }
+  if (name === 'edit_file' && args.Path) {
+    const target = baseName(args.Path);
+    return { kind: 'edit', target, text: `Edytuje ${target}` };
+  }
+  if (name === 'write_file' && args.Path) {
+    const target = baseName(args.Path);
+    return { kind: 'write', target, text: `Zapisuje ${target}` };
+  }
   if (name === 'run_command') {
     const summary = stripQ(args.toolSummary);
-    return summary ? `Komenda: ${summary.slice(0, 48)}` : 'Uruchamia polecenie';
+    return summary
+      ? { kind: 'command', target: summary.slice(0, 48), text: `Komenda: ${summary.slice(0, 48)}` }
+      : { kind: 'command_generic', target: '', text: 'Uruchamia polecenie' };
   }
-  if (name === 'send_message') return 'Wysyła raport do koordynatora';
-  if (name === 'search_web') return 'Przeszukuje sieć';
-  if (name.includes('browser') || name.includes('page') || name.includes('screenshot')) return 'Analizuje interfejs w przeglądarce';
-  return `Narzędzie: ${name}`;
+  if (name === 'send_message') return { kind: 'send_report', target: '', text: 'Wysyła raport do koordynatora' };
+  if (name === 'search_web') return { kind: 'search_web', target: '', text: 'Przeszukuje sieć' };
+  if (name.includes('browser') || name.includes('page') || name.includes('screenshot')) {
+    return { kind: 'browser', target: '', text: 'Analizuje interfejs w przeglądarce' };
+  }
+  return { kind: 'tool', target: name, text: `Narzędzie: ${name}` };
 }
 
 function inspectSubagentActivity(conversationId, status) {
   if (!conversationId || !/^[0-9a-f-]{8,}$/i.test(conversationId)) {
-    return { taskSummary: '', currentActivity: '', toolCallsCount: 0 };
+    return { taskSummary: '', currentActivity: '', activityMeta: null, toolCallsCount: 0 };
   }
   const logPath = join(BRAIN_DIR, conversationId, '.system_generated', 'logs', 'transcript.jsonl');
   if (!existsSync(logPath)) {
-    return { taskSummary: '', currentActivity: '', toolCallsCount: 0 };
+    return { taskSummary: '', currentActivity: '', activityMeta: null, toolCallsCount: 0 };
   }
 
   try {
@@ -630,7 +643,7 @@ function inspectSubagentActivity(conversationId, status) {
     const raw = readFileSync(logPath, 'utf8');
     const lines = raw.split('\n').filter((l) => l.trim());
     let taskSummary = '';
-    let lastToolActivity = '';
+    let lastTool = null;
     let lastTextSummary = '';
     let toolCallsCount = 0;
 
@@ -643,7 +656,7 @@ function inspectSubagentActivity(conversationId, status) {
         if (Array.isArray(row.tool_calls) && row.tool_calls.length > 0) {
           toolCallsCount += row.tool_calls.length;
           const desc = describeToolCall(row.tool_calls[row.tool_calls.length - 1]);
-          if (desc) lastToolActivity = desc;
+          if (desc) lastTool = desc;
         }
         if (row.type === 'PLANNER_RESPONSE' && row.content) {
           const clean = String(row.content).replace(/\s+/g, ' ').trim();
@@ -655,21 +668,37 @@ function inspectSubagentActivity(conversationId, status) {
     }
 
     let currentActivity = '';
+    let activityMeta = null;
     if (status === 'running') {
-      currentActivity = lastToolActivity || 'Analizuje zadanie…';
+      if (lastTool) {
+        currentActivity = lastTool.text;
+        activityMeta = { kind: lastTool.kind, target: lastTool.target };
+      } else {
+        currentActivity = 'Analizuje zadanie…';
+        activityMeta = { kind: 'analyzing', target: '' };
+      }
     } else if (status === 'killed') {
       currentActivity = 'Zatrzymany';
+      activityMeta = { kind: 'stopped', target: '' };
+    } else if (lastTool?.kind === 'send_report') {
+      currentActivity = 'Wysłał raport do koordynatora ✓';
+      activityMeta = { kind: 'sent_report', target: '' };
+    } else if (lastTextSummary) {
+      currentActivity = lastTextSummary;
+      activityMeta = { kind: 'text', target: lastTextSummary };
+    } else if (lastTool) {
+      currentActivity = `Ostatnio: ${lastTool.text}`;
+      activityMeta = { kind: 'last', target: lastTool.target, subKind: lastTool.kind };
     } else {
-      currentActivity = lastToolActivity === 'Wysyła raport do koordynatora'
-        ? 'Wysłał raport do koordynatora ✓'
-        : (lastTextSummary || (lastToolActivity ? `Ostatnio: ${lastToolActivity}` : 'Zakończył zadanie ✓'));
+      currentActivity = 'Zakończył zadanie ✓';
+      activityMeta = { kind: 'finished', target: '' };
     }
 
-    const result = { taskSummary, currentActivity, toolCallsCount };
+    const result = { taskSummary, currentActivity, activityMeta, toolCallsCount };
     subagentActivityCache.set(conversationId, { mtimeMs, status, result });
     return result;
   } catch {
-    return { taskSummary: '', currentActivity: '', toolCallsCount: 0 };
+    return { taskSummary: '', currentActivity: '', activityMeta: null, toolCallsCount: 0 };
   }
 }
 
@@ -861,6 +890,7 @@ export async function getConversationDetails(requestedId, force = false) {
         durationSec: computeDurationSec(kid.createdTime, kid.lastModifiedTime, kStatus),
         taskSummary: activity.taskSummary,
         currentActivity: activity.currentActivity,
+        activityMeta: activity.activityMeta,
         toolCallsCount: activity.toolCallsCount,
         model: kLast?.model || kid.modelOption || '—',
         turns: kgens.length,

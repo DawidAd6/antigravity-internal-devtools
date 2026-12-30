@@ -1,6 +1,6 @@
+import { t, plEn, getLocaleTag } from './i18n.mjs';
 import {
-  RANGE_LABELS,
-  pl,
+  rangeLabel,
   esc,
   fmtNum,
   fmtUsd,
@@ -40,25 +40,25 @@ function clampPct(value) {
 }
 
 function formatFetchMeta(fetchedAt, fromCache) {
-  if (!fetchedAt) return 'Oczekiwanie na odświeżenie';
-  const time = new Date(fetchedAt).toLocaleTimeString('pl-PL', {
+  if (!fetchedAt) return t('basic.waitingRefresh');
+  const time = new Date(fetchedAt).toLocaleTimeString(getLocaleTag(), {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
   });
-  return fromCache ? `Bufor · ${time}` : `Na żywo · ${time}`;
+  return fromCache ? t('basic.cacheMeta', { time }) : t('basic.liveMeta', { time });
 }
 
 function friendlyModelName(raw) {
   const text = String(raw || '').trim();
-  return text || 'Nieznany model';
+  return text || t('basic.unknownModel');
 }
 
 function renderBackButton(parentId) {
   if (!parentId) return '';
   return `
     <button type="button" class="back-btn" data-open-conv="${esc(parentId)}">
-      ← Wróć do głównej rozmowy
+      ${esc(t('basic.backToMain'))}
     </button>
   `;
 }
@@ -67,8 +67,8 @@ function renderMiniQuotaCard(quota, modelName) {
   const groups = Array.isArray(quota?.data?.groups) ? quota.data.groups : [];
   const head = `
     <div class="card-head">
-      <span class="card-label">Twoje limity</span>
-      <button type="button" class="back-btn" id="openQuotaTabBtn">Wszystkie limity →</button>
+      <span class="card-label">${esc(t('basic.yourLimits'))}</span>
+      <button type="button" class="back-btn" id="openQuotaTabBtn">${esc(t('basic.allLimits'))}</button>
     </div>
   `;
 
@@ -76,7 +76,7 @@ function renderMiniQuotaCard(quota, modelName) {
     return `
       <section class="card">
         ${head}
-        <div class="empty-state">Nie udało się teraz sprawdzić limitów. Otwórz zakładkę „Limity”, aby spróbować ponownie.</div>
+        <div class="empty-state">${esc(t('basic.quotaErrShort'))}</div>
       </section>
     `;
   }
@@ -86,7 +86,7 @@ function renderMiniQuotaCard(quota, modelName) {
     return `
       <section class="card">
         ${head}
-        <div class="empty-state">Brak danych o limitach dla aktywnego asystenta.</div>
+        <div class="empty-state">${esc(t('basic.quotaNoActive'))}</div>
       </section>
     `;
   }
@@ -101,11 +101,11 @@ function renderMiniQuotaCard(quota, modelName) {
       const color = disabled ? 'var(--fg-muted, #94a3b8)' : quotaColor(pct);
       const label = localizeBucketName(b);
       const humanNote = disabled
-        ? 'Ten limit jest obecnie wyłączony.'
+        ? t('basic.limitDisabled')
         : humanQuotaCopy(pct, b.resetTime);
       const tip = [
         `${groupTitle} · ${label}`,
-        disabled ? 'Status: wyłączony' : `Pozostało: ${Math.round(pct)}%`,
+        disabled ? t('basic.statusDisabled') : t('basic.remainingPct', { pct: Math.round(pct) }),
         disabled ? '' : fmtCountdownFull(b.resetTime, pct),
       ].filter(Boolean).join('\n');
 
@@ -113,7 +113,7 @@ function renderMiniQuotaCard(quota, modelName) {
         <div class="hover-pt" data-tip="${esc(tip)}" style="display:grid;gap:6px;">
           <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;">
             <span style="font-size:12px;font-weight:600;">${esc(label)}</span>
-            <span style="font-size:12px;font-weight:700;color:${color};">${disabled ? 'Wyłączony' : `${Math.round(pct)}%`}</span>
+            <span style="font-size:12px;font-weight:700;color:${color};">${disabled ? esc(t('basic.disabledWord')) : `${Math.round(pct)}%`}</span>
           </div>
           <div class="bar-track" aria-hidden="true">
             <div class="bar-fill" style="width:${disabled ? 0 : pct.toFixed(1)}%;background:${color};"></div>
@@ -129,7 +129,7 @@ function renderMiniQuotaCard(quota, modelName) {
       ${head}
       <div class="card-meta" style="margin-top:-2px;margin-bottom:10px;">${esc(groupTitle)}</div>
       <div style="display:grid;gap:12px;">
-        ${rows || '<div class="empty-state">Brak aktywnych limitów w tej grupie.</div>'}
+        ${rows || `<div class="empty-state">${esc(t('basic.noGroupLimits'))}</div>`}
       </div>
     </section>
   `;
@@ -144,13 +144,13 @@ function renderActiveTeamCard({ conv, tree, subagents, newIds, justFinishedIds }
   let pillText = rootStatus.label;
   if (runningHelpers > 0) {
     pillTone = 'live';
-    pillText = `${runningHelpers} ${pl(runningHelpers, 'pomocnik pracuje', 'pomocnicy pracują', 'pomocników pracuje')}`;
+    pillText = `${runningHelpers} ${plEn(runningHelpers, 'pomocnik pracuje', 'pomocnicy pracują', 'pomocników pracuje', 'helper working', 'helpers working')}`;
   }
 
   const rootCardMeta = [
     friendlyModelName(conv.model),
     Number.isFinite(Number(conv.durationSec)) && conv.durationSec > 0
-      ? `czas: ${fmtDuration(conv.durationSec)}`
+      ? t('basic.timeChip', { dur: fmtDuration(conv.durationSec) })
       : '',
   ].filter(Boolean).join(' · ');
 
@@ -166,7 +166,7 @@ function renderActiveTeamCard({ conv, tree, subagents, newIds, justFinishedIds }
     const topologyHtml = renderAgentTopology({
       root: {
         id: conv.id,
-        title: 'Główny asystent',
+        title: t('chart.mainAssistant'),
         model: conv.model,
         status: rootRawStatus,
         durationSec: tree.rootDurationSec ?? conv.durationSec,
@@ -180,23 +180,23 @@ function renderActiveTeamCard({ conv, tree, subagents, newIds, justFinishedIds }
       mode: 'basic',
     });
 
-    const helperLabel = `${subagents.length} ${pl(subagents.length, 'pomocnik', 'pomocników', 'pomocników')}`;
+    const helperLabel = `${subagents.length} ${plEn(subagents.length, 'pomocnik', 'pomocników', 'pomocników', 'helper', 'helpers')}`;
     const previewNote = subagents.length > previewSubs.length
-      ? `Podgląd najnowszej fali (${previewSubs.length} z ${subagents.length})`
+      ? t('basic.previewWave', { shown: previewSubs.length, total: subagents.length })
       : helperLabel;
 
     return `
       <section class="card">
         <div class="card-head">
-          <span class="card-label">Kto teraz pracuje</span>
+          <span class="card-label">${esc(t('basic.whoWorks'))}</span>
           <div class="card-actions">
             <span class="status-pill ${esc(pillTone)}">${rootDot}${esc(pillText)}</span>
-            <button type="button" class="back-btn" id="openAgentsTabBtn">Otwórz zespół (${subagents.length}) →</button>
+            <button type="button" class="back-btn" id="openAgentsTabBtn">${esc(t('basic.openTeam', { n: subagents.length }))}</button>
           </div>
         </div>
         ${topologyHtml}
         <div class="card-note">
-          ${esc(previewNote)} · kliknij wybraną kartę, żeby podejrzeć szczegóły pracy
+          ${esc(previewNote)} · ${esc(t('basic.clickCardNote'))}
         </div>
       </section>
     `;
@@ -205,18 +205,18 @@ function renderActiveTeamCard({ conv, tree, subagents, newIds, justFinishedIds }
   return `
     <section class="card">
       <div class="card-head">
-        <span class="card-label">Kto teraz pracuje</span>
+        <span class="card-label">${esc(t('basic.whoWorks'))}</span>
         <span class="status-pill ${esc(rootStatus.tone)}">${rootStatus.tone === 'live' ? '<span class="live-dot-sm" aria-hidden="true"></span>' : ''}${esc(rootStatus.label)}</span>
       </div>
       <div class="topo-node ${rootRawStatus === 'running' ? 'is-running' : ''}" style="cursor:default;">
         <div class="topo-node-head">
-          <strong>Główny asystent</strong>
+          <strong>${esc(t('chart.mainAssistant'))}</strong>
           <span class="status-pill ${esc(rootStatus.tone)}">${rootStatus.tone === 'live' ? '<span class="live-dot-sm" aria-hidden="true"></span>' : ''}${esc(rootStatus.label)}</span>
         </div>
         <div class="topo-node-meta">${esc(rootCardMeta)}</div>
       </div>
       <div class="card-note">
-        Gdy zadanie jest większe, asystent może poprosić o wsparcie pomocników — zobaczysz ich tutaj na żywo.
+        ${esc(t('basic.helpersIntro'))}
       </div>
     </section>
   `;
@@ -227,7 +227,7 @@ export function renderBasicContextView({ data, quota, liveDiff } = {}) {
   if (!c) {
     return `
       <section class="card">
-        <div class="empty-state">Wybierz rozmowę powyżej, aby zobaczyć, jak radzi sobie asystent.</div>
+        <div class="empty-state">${esc(t('basic.selectChatEmpty'))}</div>
       </section>
     `;
   }
@@ -249,47 +249,47 @@ export function renderBasicContextView({ data, quota, liveDiff } = {}) {
   const speedToneCol = toneColor(hSpeed.tone);
 
   const heroTip = [
-    'Kondycja pamięci rozmowy',
-    `Zajęte miejsce: ${Math.round(pct)}%`,
-    hCtx.pagesLabel ? `Objętość: ${hCtx.pagesLabel}` : '',
-    'Im więcej wolnego miejsca, tym łatwiej asystent pamięta szczegóły.',
+    t('basic.heroTipTitle'),
+    t('basic.usedSpace', { pct: Math.round(pct) }),
+    hCtx.pagesLabel ? t('basic.volume', { pages: hCtx.pagesLabel }) : '',
+    t('basic.heroTipNote'),
   ].filter(Boolean).join('\n');
 
   const compactBanner = ctx.compactedPending
-    ? `<div class="alert-banner ok">Asystent właśnie odświeżył pamięć rozmowy — wszystko jest lekkie i gotowe na kolejne pytania.</div>`
+    ? `<div class="alert-banner ok">${esc(t('basic.compactDoneBanner'))}</div>`
     : pct >= 72
-      ? `<div class="alert-banner ${pct >= 85 ? 'danger' : ''}">Wpisz <strong>/compact</strong> na czacie, żeby asystent odświeżył pamięć i dalej był precyzyjny.</div>`
+      ? `<div class="alert-banner ${pct >= 85 ? 'danger' : ''}">${t('basic.compactWarnBanner')}</div>`
       : '';
 
   const speedTip = [
-    'Tempo odpowiedzi asystenta',
+    t('basic.speedTipTitle'),
     hSpeed.label,
     hSpeed.detail,
   ].filter(Boolean).join('\n');
 
   const valueTip = [
-    'Szacunkowa wartość pracy',
-    `Ta rozmowa: ${fmtUsd(c.costUsd)}`,
-    savingsUsd > 0 ? `Zaoszczędzono dzięki pamięci: ${fmtUsd(savingsUsd)}` : '',
-    'Orientacyjne wyliczenie dla przejrzystości — nie oznacza dodatkowego rachunku.',
+    t('basic.valueTipTitle'),
+    t('basic.thisChat', { cost: fmtUsd(c.costUsd) }),
+    savingsUsd > 0 ? t('basic.savedByCache', { val: fmtUsd(savingsUsd) }) : '',
+    t('basic.valueTipNote'),
   ].filter(Boolean).join('\n');
 
   const turnsTip = [
-    'Liczba odpowiedzi w tej rozmowie',
-    `${turns} ${pl(turns, 'odpowiedź', 'odpowiedzi', 'odpowiedzi')}`,
-    c.durationSec > 0 ? `Łączny czas: ${fmtDuration(c.durationSec)}` : '',
+    t('basic.turnsTipTitle'),
+    `${turns} ${plEn(turns, 'odpowiedź', 'odpowiedzi', 'odpowiedzi', 'reply', 'replies')}`,
+    c.durationSec > 0 ? t('basic.totalTime', { dur: fmtDuration(c.durationSec) }) : '',
   ].filter(Boolean).join('\n');
 
   const metaChips = [
     hCtx.pagesLabel
-      ? `<span class="meta-chip hover-pt" data-tip="${esc('Przybliżona objętość całej rozmowy przeliczona na strony tekstu.')}">${esc(hCtx.pagesLabel)}</span>`
+      ? `<span class="meta-chip hover-pt" data-tip="${esc(t('basic.pagesChipTip'))}">${esc(hCtx.pagesLabel)}</span>`
       : '',
-    `<span class="meta-chip">${turns} ${esc(pl(turns, 'odpowiedź', 'odpowiedzi', 'odpowiedzi'))}</span>`,
+    `<span class="meta-chip">${turns} ${esc(plEn(turns, 'odpowiedź', 'odpowiedzi', 'odpowiedzi', 'reply', 'replies'))}</span>`,
     compactionCount > 0
-      ? `<span class="meta-chip hover-pt" data-tip="${esc('Tyle razy pamięć rozmowy została uporządkowana, żeby utrzymać wysoką trafność odpowiedzi.')}">Odświeżona ${compactionCount}×</span>`
+      ? `<span class="meta-chip hover-pt" data-tip="${esc(t('basic.refreshedChipTip'))}">${esc(t('basic.refreshedChip', { n: compactionCount }))}</span>`
       : '',
     Number.isFinite(Number(c.durationSec)) && c.durationSec > 0
-      ? `<span class="meta-chip">Czas: ${esc(fmtDuration(c.durationSec))}</span>`
+      ? `<span class="meta-chip">${esc(t('basic.timeChip', { dur: fmtDuration(c.durationSec) }))}</span>`
       : '',
   ].filter(Boolean).join('');
 
@@ -298,7 +298,7 @@ export function renderBasicContextView({ data, quota, liveDiff } = {}) {
 
     <section class="card hero-card">
       <div class="card-head">
-        <span class="card-label">Kondycja rozmowy</span>
+        <span class="card-label">${esc(t('basic.chatHealth'))}</span>
         <span class="card-meta">${esc(friendlyModelName(c.model))}</span>
       </div>
 
@@ -308,7 +308,7 @@ export function renderBasicContextView({ data, quota, liveDiff } = {}) {
             pct,
             color: gaugeCol,
             centerText: `${Math.round(pct)}%`,
-            subText: 'pamięci',
+            subText: t('basic.memory'),
             thresholds: false,
           })}
         </div>
@@ -331,21 +331,21 @@ export function renderBasicContextView({ data, quota, liveDiff } = {}) {
 
     <div class="kpi-grid cols-3">
       <div class="card kpi hover-pt" data-tip="${esc(speedTip)}">
-        <div class="kpi-label">Tempo odpowiedzi</div>
+        <div class="kpi-label">${esc(t('basic.kpiSpeed'))}</div>
         <div class="kpi-value" style="color:${speedToneCol};">${esc(hSpeed.label)}</div>
         <div class="kpi-sub">${esc(hSpeed.detail)}</div>
       </div>
 
       <div class="card kpi hover-pt" data-tip="${esc(valueTip)}">
-        <div class="kpi-label">Szacunkowa wartość</div>
+        <div class="kpi-label">${esc(t('basic.kpiValue'))}</div>
         <div class="kpi-value">${esc(fmtUsd(c.costUsd))}</div>
-        <div class="kpi-sub">${savingsUsd > 0 ? `Zaoszczędzono dzięki pamięci: ${esc(fmtUsd(savingsUsd))}` : 'Orientacyjna wartość pracy'}</div>
+        <div class="kpi-sub">${savingsUsd > 0 ? esc(t('basic.savedByCache', { val: fmtUsd(savingsUsd) })) : esc(t('basic.kpiValueSub'))}</div>
       </div>
 
       <div class="card kpi hover-pt" data-tip="${esc(turnsTip)}">
-        <div class="kpi-label">Liczba odpowiedzi</div>
+        <div class="kpi-label">${esc(t('basic.kpiTurns'))}</div>
         <div class="kpi-value">${esc(String(turns))}</div>
-        <div class="kpi-sub">${esc(pl(turns, 'odpowiedź asystenta', 'odpowiedzi asystenta', 'odpowiedzi asystenta'))}</div>
+        <div class="kpi-sub">${esc(plEn(turns, 'odpowiedź asystenta', 'odpowiedzi asystenta', 'odpowiedzi asystenta', 'assistant reply', 'assistant replies'))}</div>
       </div>
     </div>
 
@@ -357,18 +357,18 @@ export function renderBasicAnalyticsView({ data } = {}) {
   if (!data || !data.totals) {
     return `
       <section class="card">
-        <div class="empty-state">Brak danych o aktywności dla wybranego okresu.</div>
+        <div class="empty-state">${esc(t('basic.noActivityData'))}</div>
       </section>
     `;
   }
 
-  const t = data.totals;
+  const totals = data.totals;
   const buckets = Array.isArray(data.buckets) ? data.buckets : [];
   const models = Array.isArray(data.models) ? data.models : [];
   const topModel = models[0] || null;
-  const rangeLabel = RANGE_LABELS[data.range] || data.range || '';
-  const savingsUsd = Math.max(0, Number(t.cacheSavingsUsd) || 0);
-  const requests = Math.max(0, Number(t.requests) || 0);
+  const rangeText = rangeLabel(data.range);
+  const savingsUsd = Math.max(0, Number(totals.cacheSavingsUsd) || 0);
+  const requests = Math.max(0, Number(totals.requests) || 0);
   const hasActivity = buckets.some((b) => (Number(b.cost) || 0) > 0 || (Number(b.requests) || 0) > 0);
 
   const modelsHtml = models.length
@@ -379,9 +379,9 @@ export function renderBasicAnalyticsView({ data } = {}) {
           const modelName = friendlyModelName(m.model);
           const tip = [
             modelName,
-            `Liczba odpowiedzi: ${count}`,
-            `Udział: ${Math.round(share)}%`,
-            `Szacunkowa wartość: ${fmtUsd(m.costUsd)}`,
+            `${t('basic.responses')}: ${count}`,
+            `${t('chart.share')}: ${Math.round(share)}%`,
+            `${t('basic.kpiValue')}: ${fmtUsd(m.costUsd)}`,
           ].join('\n');
 
           return `
@@ -395,57 +395,57 @@ export function renderBasicAnalyticsView({ data } = {}) {
                   <div class="bar-fill" style="width:${share.toFixed(1)}%;background:var(--brand-accent);"></div>
                 </div>
                 <span style="font-size:11.5px;color:var(--fg-muted, currentColor);white-space:nowrap;">
-                  ${esc(fmtNum(count))} ${esc(pl(count, 'odpowiedź', 'odpowiedzi', 'odpowiedzi'))}
+                  ${esc(fmtNum(count))} ${esc(plEn(count, 'odpowiedź', 'odpowiedzi', 'odpowiedzi', 'reply', 'replies'))}
                 </span>
               </div>
             </div>
           `;
         })
         .join('')
-    : '<div class="empty-state">Brak użytych modeli w tym okresie.</div>';
+    : `<div class="empty-state">${esc(t('basic.noModelsUsed'))}</div>`;
 
   return `
     <div class="kpi-grid cols-3">
       <div class="card kpi">
-        <div class="kpi-label">Odpowiedzi</div>
+        <div class="kpi-label">${esc(t('basic.responses'))}</div>
         <div class="kpi-value">${esc(fmtNum(requests))}</div>
-        <div class="kpi-sub">${rangeLabel ? `Okres: ${esc(rangeLabel)}` : 'Łącznie'}</div>
+        <div class="kpi-sub">${rangeText ? esc(t('basic.period', { range: rangeText })) : esc(t('basic.overall'))}</div>
       </div>
 
-      <div class="card kpi hover-pt" data-tip="${esc('Orientacyjna wartość pracy wykonanej przez asystenta w wybranym okresie.')}">
-        <div class="kpi-label">Szacunkowa wartość</div>
-        <div class="kpi-value">${esc(fmtUsd(t.costUsd))}</div>
-        <div class="kpi-sub">${savingsUsd > 0 ? `Zaoszczędzono dzięki pamięci: ${esc(fmtUsd(savingsUsd))}` : 'Orientacyjna wartość pracy'}</div>
+      <div class="card kpi hover-pt" data-tip="${esc(t('basic.valuePeriodTip'))}">
+        <div class="kpi-label">${esc(t('basic.kpiValue'))}</div>
+        <div class="kpi-value">${esc(fmtUsd(totals.costUsd))}</div>
+        <div class="kpi-sub">${savingsUsd > 0 ? esc(t('basic.savedByCache', { val: fmtUsd(savingsUsd) })) : esc(t('basic.kpiValueSub'))}</div>
       </div>
 
       <div class="card kpi">
-        <div class="kpi-label">Ulubiony model</div>
+        <div class="kpi-label">${esc(t('basic.favModel'))}</div>
         <div class="kpi-value" style="font-size:15px;">${esc(topModel ? friendlyModelName(topModel.model) : '—')}</div>
-        <div class="kpi-sub">${topModel && requests > 0 ? `${Math.round((Number(topModel.requests || 0) / requests) * 100)}% wszystkich odpowiedzi` : 'Brak danych'}</div>
+        <div class="kpi-sub">${topModel && requests > 0 ? esc(t('basic.pctAllResponses', { pct: Math.round((Number(topModel.requests || 0) / requests) * 100) })) : esc(t('basic.noData'))}</div>
       </div>
     </div>
 
     <section class="card">
       <div class="card-head">
-        <span class="card-label">Aktywność asystenta</span>
-        <span class="card-meta">${esc(rangeLabel)}</span>
+        <span class="card-label">${esc(t('basic.assistantActivity'))}</span>
+        <span class="card-meta">${esc(rangeText)}</span>
       </div>
       ${
         hasActivity
           ? `
             ${renderStackedBarChart(buckets, 'cost')}
             <div class="card-note">
-              Wyższy słupek oznacza intensywniejszą pracę asystenta w danym czasie.
+              ${esc(t('basic.barNote'))}
             </div>
           `
-          : '<div class="empty-state">W tym okresie nie było jeszcze żadnej aktywności.</div>'
+          : `<div class="empty-state">${esc(t('basic.noPeriodActivity'))}</div>`
       }
     </section>
 
     <section class="card">
       <div class="card-head">
-        <span class="card-label">Najczęściej używane modele</span>
-        <span class="card-meta">${models.length} ${esc(pl(models.length, 'model', 'modele', 'modeli'))}</span>
+        <span class="card-label">${esc(t('basic.topModels'))}</span>
+        <span class="card-meta">${models.length} ${esc(plEn(models.length, 'model', 'modele', 'modeli', 'model', 'models'))}</span>
       </div>
       <div>${modelsHtml}</div>
     </section>
@@ -456,7 +456,7 @@ export function renderBasicQuotaView({ quota } = {}) {
   if (!quota) {
     return `
       <section class="card">
-        <div class="empty-state">Ładowanie Twoich limitów…</div>
+        <div class="empty-state">${esc(t('basic.loadingLimits'))}</div>
       </section>
     `;
   }
@@ -465,7 +465,7 @@ export function renderBasicQuotaView({ quota } = {}) {
   const fetchMeta = formatFetchMeta(quota.fetchedAt, quota.fromCache);
 
   const errorBanner = quota.error
-    ? `<div class="alert-banner danger">Nie udało się odświeżyć limitów (${esc(quota.error)}). Spróbuj ponownie za chwilę.</div>`
+    ? `<div class="alert-banner danger">${esc(t('basic.limitsRefreshErr', { err: quota.error }))}</div>`
     : '';
 
   if (!groups.length) {
@@ -473,10 +473,10 @@ export function renderBasicQuotaView({ quota } = {}) {
       ${errorBanner}
       <section class="card">
         <div class="card-head">
-          <span class="card-label">Twoje limity</span>
+          <span class="card-label">${esc(t('basic.yourLimits'))}</span>
           <span class="card-meta">${esc(fetchMeta)}</span>
         </div>
-        <div class="empty-state">Brak informacji o limitach dla tego konta.</div>
+        <div class="empty-state">${esc(t('basic.noAccountLimits'))}</div>
       </section>
     `;
   }
@@ -493,15 +493,15 @@ export function renderBasicQuotaView({ quota } = {}) {
           const pct = disabled ? 0 : clampPct(b.remainingPct);
           const color = disabled ? 'var(--fg-muted, #94a3b8)' : quotaColor(pct);
           const title = localizeBucketName(b);
-          const subtitle = disabled ? 'Wyłączony' : fmtCountdownShort(b.resetTime, pct);
+          const subtitle = disabled ? t('basic.disabledWord') : fmtCountdownShort(b.resetTime, pct);
           const humanNote = disabled
-            ? 'Ten limit jest obecnie wyłączony.'
+            ? t('basic.limitDisabled')
             : humanQuotaCopy(pct, b.resetTime);
-          const resetFull = disabled ? 'Brak aktywnego okna odnawiania' : fmtCountdownFull(b.resetTime, pct);
+          const resetFull = disabled ? t('basic.noActiveReset') : fmtCountdownFull(b.resetTime, pct);
 
           const tip = [
             `${groupName} · ${title}`,
-            disabled ? 'Status: wyłączony' : `Pozostało: ${Math.round(pct)}%`,
+            disabled ? t('basic.statusDisabled') : t('basic.remainingPct', { pct: Math.round(pct) }),
             resetFull,
           ].join('\n');
 
@@ -529,7 +529,7 @@ export function renderBasicQuotaView({ quota } = {}) {
           </div>
           ${groupDesc ? `<div class="card-meta" style="margin-top:-2px;margin-bottom:12px;">${esc(groupDesc)}</div>` : ''}
           <div class="quota-donuts-grid">
-            ${donutsHtml || '<div class="empty-state">Brak aktywnych limitów w tej grupie.</div>'}
+            ${donutsHtml || `<div class="empty-state">${esc(t('basic.noGroupLimits'))}</div>`}
           </div>
         </section>
       `;
@@ -541,11 +541,10 @@ export function renderBasicQuotaView({ quota } = {}) {
     ${groupCards}
     <section class="card">
       <div class="card-head">
-        <span class="card-label">Jak działają Twoje limity?</span>
+        <span class="card-label">${esc(t('basic.howLimitsWork'))}</span>
       </div>
       <div style="font-size:12.5px;color:var(--fg-2, currentColor);line-height:1.5;">
-        Asystent korzysta z dwóch odnawialnych zapasów: krótszego (5-godzinnego) oraz dłuższego (tygodniowego).
-        Gdy któryś z nich się wyczerpie, odnowi się automatycznie o wskazanej godzinie.
+        ${esc(t('basic.howLimitsText'))}
       </div>
     </section>
   `;

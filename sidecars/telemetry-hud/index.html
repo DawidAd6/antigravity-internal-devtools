@@ -38,9 +38,10 @@
 
       <div class="header-controls">
         <div class="mode-switch" id="modeSwitch" role="group" aria-label="Tryb widoku" title="Przełącz widok (klawisz M)">
-          <button class="mode-opt active" data-mode="basic" aria-pressed="true">Podstawowy</button>
-          <button class="mode-opt" data-mode="advanced" aria-pressed="false">Rozbudowany</button>
+          <button class="mode-opt active" id="modeBasicBtn" data-mode="basic" aria-pressed="true">Podstawowy</button>
+          <button class="mode-opt" id="modeProBtn" data-mode="advanced" aria-pressed="false">Rozbudowany</button>
         </div>
+        <button class="icon-btn lang-btn" id="langToggle" title="Zmień język: Polski / English (klawisz L)" aria-label="Przełącz język interfejsu">PL</button>
         <button class="icon-btn" id="autoToggle" title="Auto-odświeżanie co 5s (aktywne)" aria-pressed="true" aria-label="Przełącz auto-odświeżanie">
           <span class="live-chip active" id="liveChip">5s</span>
         </button>
@@ -121,11 +122,11 @@
             <button class="seg" data-range="24h">24h</button>
             <button class="seg active" data-range="7d">7d</button>
             <button class="seg" data-range="30d">30d</button>
-            <button class="seg" data-range="all">Wszystko</button>
+            <button class="seg" id="rangeAllBtn" data-range="all">Wszystko</button>
           </div>
           <div class="seg-group" id="metricGroup">
-            <button class="seg active" data-metric="tokens">Tokeny</button>
-            <button class="seg" data-metric="cost">Koszt $</button>
+            <button class="seg active" id="metricTokensBtn" data-metric="tokens">Tokeny</button>
+            <button class="seg" id="metricCostBtn" data-metric="cost">Koszt $</button>
           </div>
         </div>
         <div id="analyticsContent" class="stack"></div>

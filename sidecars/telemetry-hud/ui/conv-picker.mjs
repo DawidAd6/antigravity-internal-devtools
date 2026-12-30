@@ -1,4 +1,5 @@
-import { pl, agentTypeMeta } from './formatters.mjs';
+import { plEn, t } from './i18n.mjs';
+import { agentTypeMeta, localizeConvTitle } from './formatters.mjs';
 
 const CHAT_ICON_SVG =
   '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.2A2.2 2.2 0 0 1 4.7 2h6.6a2.2 2.2 0 0 1 2.2 2.2v4.6a2.2 2.2 0 0 1-2.2 2.2H7l-3.2 2.4c-.4.3-.9 0-.9-.5V11h-.2A2.2 2.2 0 0 1 2.5 8.8V4.2z"/></svg>';
@@ -30,9 +31,9 @@ function ctxToneClass(pct) {
 function formatTurnsLabel(c, mode) {
   const turns = Math.max(0, Math.trunc(Number(c?.turns) || 0));
   if (mode === 'advanced') {
-    return `${turns} ${pl(turns, 'tura', 'tury', 'tur')}`;
+    return `${turns} ${plEn(turns, 'tura', 'tury', 'tur', 'turn', 'turns')}`;
   }
-  return `${turns} ${pl(turns, 'odpowiedź', 'odpowiedzi', 'odpowiedzi')}`;
+  return `${turns} ${plEn(turns, 'odpowiedź', 'odpowiedzi', 'odpowiedzi', 'reply', 'replies')}`;
 }
 
 function formatTriggerSub(c, mode) {
@@ -44,7 +45,7 @@ function formatTriggerSub(c, mode) {
     return parts.join(' · ');
   }
   const parts = [];
-  if (c.status === 'running') parts.push('Pracuje teraz');
+  if (c.status === 'running') parts.push(t('picker.workingNow'));
   parts.push(formatTurnsLabel(c, 'basic'));
   return parts.join(' · ');
 }
@@ -58,7 +59,7 @@ function formatItemMeta(c, mode) {
     return parts.join(' · ');
   }
   const parts = [];
-  if (c.status === 'running') parts.push('Pracuje teraz');
+  if (c.status === 'running') parts.push(t('picker.workingNow'));
   parts.push(formatTurnsLabel(c, 'basic'));
   return parts.join(' · ');
 }
@@ -86,7 +87,7 @@ function renderLeadContent(el, c) {
 
 function matchesQuery(c, lowerQuery) {
   if (!lowerQuery) return true;
-  const haystacks = [c.title, c.role, c.model, c.agentType, c.id];
+  const haystacks = [c.title, c.title ? localizeConvTitle(c.title) : '', c.role, c.model, c.agentType, c.id];
   if (c.isSubagent) {
     const meta = agentTypeMeta(c.agentType);
     haystacks.push(meta.label, meta.shortLabel);
@@ -141,12 +142,29 @@ export function createConvPicker({ onSelect } = {}) {
     }
   }
 
+  function syncStaticLabels() {
+    btn.setAttribute('aria-label', t('picker.aria'));
+    menu.setAttribute('aria-label', t('picker.dialogAria'));
+    listEl.setAttribute('aria-label', t('picker.listAria'));
+    if (searchEl) {
+      searchEl.placeholder = t('picker.searchPlaceholder');
+      searchEl.setAttribute('aria-label', t('picker.searchAria'));
+    }
+    if (clearBtn) {
+      clearBtn.setAttribute('aria-label', t('picker.clearAria'));
+    }
+  }
+
   function renderTrigger() {
     const active = conversations.find((c) => c.id === activeId) || conversations[0] || null;
     if (leadEl) renderLeadContent(leadEl, active);
 
     if (titleEl) {
-      titleEl.textContent = active ? active.title || 'Bez tytułu' : 'Brak rozmów';
+      titleEl.textContent = active
+        ? active.title
+          ? localizeConvTitle(active.title)
+          : t('picker.untitled')
+        : t('picker.none');
     }
     if (subEl) {
       subEl.textContent = active ? formatTriggerSub(active, mode) : '';
@@ -194,7 +212,7 @@ export function createConvPicker({ onSelect } = {}) {
 
     const title = document.createElement('span');
     title.className = 'picker-item-title';
-    title.textContent = c.title || 'Bez tytułu';
+    title.textContent = c.title ? localizeConvTitle(c.title) : t('picker.untitled');
     top.appendChild(title);
 
     if (isRunning) {
@@ -284,7 +302,7 @@ export function createConvPicker({ onSelect } = {}) {
     if (filtered.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'picker-empty';
-      empty.textContent = 'Brak pasujących rozmów';
+      empty.textContent = t('picker.empty');
       listEl.appendChild(empty);
       return;
     }
@@ -294,7 +312,7 @@ export function createConvPicker({ onSelect } = {}) {
     if (mainList.length > 0) {
       const mainSection = document.createElement('div');
       mainSection.className = 'picker-section';
-      mainSection.appendChild(createSectionTitle('Rozmowy główne', mainList.length));
+      mainSection.appendChild(createSectionTitle(t('picker.sectionMain'), mainList.length));
       for (const c of mainList) {
         mainSection.appendChild(createItemButton(c));
       }
@@ -324,7 +342,7 @@ export function createConvPicker({ onSelect } = {}) {
       chevron.innerHTML = SUB_CHEVRON_SVG;
 
       const label = document.createElement('span');
-      label.textContent = 'Podagenci';
+      label.textContent = t('picker.sectionSub');
 
       const count = document.createElement('span');
       count.className = 'picker-section-count';
@@ -615,6 +633,7 @@ export function createConvPicker({ onSelect } = {}) {
     selectConversation(item.dataset.convId);
   });
 
+  syncStaticLabels();
   renderTrigger();
 
   return {
@@ -622,6 +641,7 @@ export function createConvPicker({ onSelect } = {}) {
       conversations = Array.isArray(next.conversations) ? next.conversations : [];
       if (typeof next.activeId === 'string') activeId = next.activeId;
       if (next.mode === 'advanced' || next.mode === 'basic') mode = next.mode;
+      syncStaticLabels();
       renderTrigger();
       // While open, preserve user's search query, focus, scroll position, and open popover state.
       if (!open) {

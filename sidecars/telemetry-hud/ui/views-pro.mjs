@@ -3,9 +3,11 @@
  * Pure ES module returning escaped HTML strings; event binding lives in app.js.
  */
 
+import { t, plEn, getLocaleTag } from './i18n.mjs';
 import {
-  RANGE_LABELS,
-  pl,
+  rangeLabel,
+  localizeCategoryLabel,
+  localizeConvTitle,
   esc,
   fmtNum,
   fmtUsd,
@@ -58,26 +60,26 @@ function clampPct(value) {
 
 function renderStatusPill(status) {
   if (status === 'running') {
-    return '<span class="status-pill live" title="Agent aktualnie przetwarza turę"><span class="live-dot-sm"></span>LIVE</span>';
+    return `<span class="status-pill live" title="${esc(t('pro.statusLiveTitle'))}"><span class="live-dot-sm"></span>LIVE</span>`;
   }
   if (status === 'killed') {
-    return '<span class="status-pill idle" title="Agent został zatrzymany">STOP</span>';
+    return `<span class="status-pill idle" title="${esc(t('pro.statusStopTitle'))}">STOP</span>`;
   }
-  return '<span class="status-pill idle" title="Agent oczekuje na kolejne zadanie">IDLE</span>';
+  return `<span class="status-pill idle" title="${esc(t('pro.statusIdleTitle'))}">IDLE</span>`;
 }
 
 function renderContextAlert(ctx) {
   if (ctx.compactedPending) {
-    const fromStr = ctx.preCompactPct !== null && ctx.preCompactPct !== undefined
-      ? ` (spadek z <b>${Math.round(Number(ctx.preCompactPct))}%</b>)`
+    const drop = ctx.preCompactPct !== null && ctx.preCompactPct !== undefined
+      ? t('pro.compactDrop', { pct: Math.round(Number(ctx.preCompactPct)) })
       : '';
-    return `<div class="alert-banner ok">Skompaktowano (<b>/compact</b>)${fromStr} — szacunek przed kolejną turą; dokładny pomiar pojawi się po wysłaniu wiadomości.</div>`;
+    return `<div class="alert-banner ok">${t('pro.compactAlertOk', { drop })}</div>`;
   }
   if (ctx.pct >= 85) {
-    return `<div class="alert-banner danger">Kontekst przekroczył <b>${Math.round(ctx.pct)}%</b> (próg krytyczny 85%) — uruchom <b>/compact</b>, aby utrzymać precyzję odpowiedzi.</div>`;
+    return `<div class="alert-banner danger">${t('pro.compactAlertCrit', { pct: Math.round(ctx.pct) })}</div>`;
   }
   if (ctx.pct >= 72) {
-    return `<div class="alert-banner">Kontekst zapełniony w <b>${Math.round(ctx.pct)}%</b> (próg ostrzegawczy 72%) — warto rozważyć <b>/compact</b>.</div>`;
+    return `<div class="alert-banner">${t('pro.compactAlertWarn', { pct: Math.round(ctx.pct) })}</div>`;
   }
   return '';
 }
@@ -89,14 +91,14 @@ function renderTokenStrip(tokens) {
     + (Number(tokens.output) || 0)
   );
   const cells = [
-    { label: 'Nowy input', val: tokens.inputUncached, cls: '', desc: 'Tokeny wejściowe poza cache (pełna stawka)' },
-    { label: 'Cache read', val: tokens.cacheRead, cls: 't-ok', desc: 'Tokeny odczytane z Prompt Cache (obniżona stawka)' },
-    { label: 'Thinking', val: tokens.thinking, cls: 't-warn', desc: 'Tokeny wewnętrznego rozumowania modelu' },
-    { label: 'Odpowiedź', val: tokens.response, cls: 't-info', desc: 'Widoczne tokeny wyjściowe odpowiedzi' },
+    { label: t('pro.newInput'), val: tokens.inputUncached, cls: '', desc: t('pro.newInputDesc') },
+    { label: t('pro.cacheRead'), val: tokens.cacheRead, cls: 't-ok', desc: t('pro.cacheReadDesc') },
+    { label: t('pro.thinking'), val: tokens.thinking, cls: 't-warn', desc: t('pro.thinkingDesc') },
+    { label: t('pro.response'), val: tokens.response, cls: 't-info', desc: t('pro.responseDesc') },
   ];
 
   const html = cells.map((cell) => {
-    const tip = `${cell.label}\n${fmtNum(cell.val)} tok (${fmtSharePct(cell.val, total)} sesji)\n${cell.desc}`;
+    const tip = `${cell.label}\n${fmtNum(cell.val)} tok (${t('pro.ofSession', { pct: fmtSharePct(cell.val, total) })})\n${cell.desc}`;
     return `<div class="token-cell hover-pt" data-tip="${esc(tip)}"><span>${esc(cell.label)}</span><b class="${cell.cls}">${fmtNum(cell.val)}</b></div>`;
   }).join('');
 
@@ -122,7 +124,7 @@ function renderAgentTopologyCard(c, liveDiff) {
 
   const rootNode = {
     id: c.id,
-    title: c.title || 'Główny agent',
+    title: c.title ? localizeConvTitle(c.title) : t('chart.mainAgent'),
     model: c.model,
     status: tree.rootStatus || c.status || 'idle',
     durationSec: tree.rootDurationSec ?? c.durationSec ?? null,
@@ -144,16 +146,16 @@ function renderAgentTopologyCard(c, liveDiff) {
   });
 
   const previewNote = allSubs.length > previewSubs.length
-    ? `Ostatnia fala: ${previewSubs.length} z ${allSubs.length}`
-    : `Razem: ${fmtNum(tree.totalTokensWithSubagents)} tok · ${fmtUsd(tree.totalCostWithSubagents)}`;
+    ? t('pro.latestWaveCount', { shown: previewSubs.length, total: allSubs.length })
+    : t('pro.totalWithSubs', { tok: fmtNum(tree.totalTokensWithSubagents), cost: fmtUsd(tree.totalCostWithSubagents) });
 
   return `
     <div class="card">
       <div class="card-head">
-        <span class="card-label">Topologia agentów (${allSubs.length + 1})</span>
+        <span class="card-label">${esc(t('pro.agentTopology', { n: allSubs.length + 1 }))}</span>
         <div class="card-actions">
           <span class="card-meta">${esc(previewNote)}</span>
-          <button type="button" class="back-btn" id="openAgentsTabBtn">Pełny panel (${allSubs.length}) →</button>
+          <button type="button" class="back-btn" id="openAgentsTabBtn">${esc(t('pro.fullPanel', { n: allSubs.length }))}</button>
         </div>
       </div>
       ${topoSvg}
@@ -163,8 +165,9 @@ function renderAgentTopologyCard(c, liveDiff) {
 
 function renderStackedCategoryBar(categories, catSum) {
   const segs = categories.map((cat) => {
+    const catLabel = localizeCategoryLabel(cat);
     const pct = ((Number(cat.tokens) || 0) / catSum) * 100;
-    const tip = `${cat.label}\n${fmtNum(cat.tokens)} tok (${pct.toFixed(1)}%)`;
+    const tip = `${catLabel}\n${fmtNum(cat.tokens)} tok (${pct.toFixed(1)}%)`;
     return `<div class="bar-fill hover-pt" style="width:${pct.toFixed(2)}%;background:${esc(cat.color)}" data-tip="${esc(tip)}"></div>`;
   }).join('');
   return `<div class="bar-track tall">${segs}</div>`;
@@ -172,6 +175,7 @@ function renderStackedCategoryBar(categories, catSum) {
 
 function renderInspectorRows(categories, catSum) {
   return categories.map((cat) => {
+    const catLabel = localizeCategoryLabel(cat);
     const pctText = fmtSharePct(cat.tokens, catSum);
     const color = esc(cat.color || 'var(--brand-accent)');
     const children = Array.isArray(cat.children) ? cat.children.filter((ch) => (Number(ch.tokens) || 0) > 0) : [];
@@ -182,7 +186,7 @@ function renderInspectorRows(categories, catSum) {
       const catTotal = Number(cat.tokens) || sorted.reduce((acc, ch) => acc + (Number(ch.tokens) || 0), 0) || 1;
       const childRows = sorted.map((ch) => {
         const barPct = clampPct(((Number(ch.tokens) || 0) / maxChild) * 100);
-        const childTip = `${cat.label}: ${ch.name}\n${fmtNum(ch.tokens)} tok (${fmtSharePct(ch.tokens, catTotal)} kategorii · ${fmtSharePct(ch.tokens, catSum)} kontekstu)`;
+        const childTip = `${catLabel}: ${ch.name}\n${fmtNum(ch.tokens)} tok (${t('pro.catShare', { catPct: fmtSharePct(ch.tokens, catTotal), ctxPct: fmtSharePct(ch.tokens, catSum) })})`;
         return `
           <div class="inspector-child-row hover-pt" data-tip="${esc(childTip)}">
             <span class="model-cell">${esc(ch.name)}</span>
@@ -195,7 +199,7 @@ function renderInspectorRows(categories, catSum) {
       return `
         <details class="inspector-group">
           <summary class="inspector-summary">
-            <span class="legend-item"><span class="swatch" style="background:${color}"></span><span>${esc(cat.label)}</span> <span class="card-meta">(${sorted.length})</span></span>
+            <span class="legend-item"><span class="swatch" style="background:${color}"></span><span>${esc(catLabel)}</span> <span class="card-meta">(${sorted.length})</span></span>
             <span class="mono"><b>${fmtNum(cat.tokens)}</b> <span class="t-muted">${pctText}</span></span>
           </summary>
           <div class="inspector-children">${childRows}</div>
@@ -203,11 +207,11 @@ function renderInspectorRows(categories, catSum) {
       `;
     }
 
-    const rowTip = `${cat.label}\n${fmtNum(cat.tokens)} tok (${pctText} kontekstu)`;
+    const rowTip = `${catLabel}\n${fmtNum(cat.tokens)} tok (${t('pro.ctxShare', { pct: pctText })})`;
     return `
       <div class="inspector-group static hover-pt" data-tip="${esc(rowTip)}">
         <div class="inspector-summary">
-          <span class="legend-item"><span class="swatch" style="background:${color}"></span><span>${esc(cat.label)}</span></span>
+          <span class="legend-item"><span class="swatch" style="background:${color}"></span><span>${esc(catLabel)}</span></span>
           <span class="mono"><b>${fmtNum(cat.tokens)}</b> <span class="t-muted">${pctText}</span></span>
         </div>
       </div>
@@ -235,11 +239,11 @@ function renderTokenInspectorCard(c, catView) {
   return `
     <div class="card">
       <div class="card-head">
-        <span class="card-label">Podział kontekstu (${c.categoriesExact ? 'dokładny' : 'szacunek'})</span>
-        <div class="seg-group" id="catViewGroup" role="group" aria-label="Widok podziału kontekstu">
-          <button type="button" class="seg ${active === 'donut' ? 'active' : ''}" data-cat-view="donut" aria-pressed="${active === 'donut'}">Donut</button>
-          <button type="button" class="seg ${active === 'bar' ? 'active' : ''}" data-cat-view="bar" aria-pressed="${active === 'bar'}">Pasek</button>
-          <button type="button" class="seg ${active === 'grid' ? 'active' : ''}" data-cat-view="grid" aria-pressed="${active === 'grid'}">10×10</button>
+        <span class="card-label">${esc(t('pro.ctxBreakdown', { kind: c.categoriesExact ? t('pro.exact') : t('pro.estimate') }))}</span>
+        <div class="seg-group" id="catViewGroup" role="group" aria-label="${esc(t('pro.catViewAria'))}">
+          <button type="button" class="seg ${active === 'donut' ? 'active' : ''}" data-cat-view="donut" aria-pressed="${active === 'donut'}">${esc(t('pro.viewDonut'))}</button>
+          <button type="button" class="seg ${active === 'bar' ? 'active' : ''}" data-cat-view="bar" aria-pressed="${active === 'bar'}">${esc(t('pro.viewBar'))}</button>
+          <button type="button" class="seg ${active === 'grid' ? 'active' : ''}" data-cat-view="grid" aria-pressed="${active === 'grid'}">${esc(t('pro.viewGrid'))}</button>
         </div>
       </div>
       ${visualHtml}
@@ -260,11 +264,11 @@ function renderRecentTurnsCard(turns) {
       ? `${fmtNum(g.contextUsed)} (${ctxPct}%)`
       : '—';
     const tip = [
-      `Krok #${g.stepIndex ?? '—'} · ${g.model || '—'}`,
-      `Kontekst: ${ctxStr}`,
-      `Input nowy: ${fmtNum(inTok)} · Cache read: ${fmtNum(cacheTok)} (${hit})`,
-      `Thinking: ${fmtNum(g.thinkingTokens)} · Odpowiedź: ${fmtNum(g.responseTokens)}`,
-      `TPS: ${fmtTps(g.tps)} · TTFT: ${fmtSec(g.ttftSec)} · Koszt: ${fmtUsd(g.cost)}`,
+      `${t('pro.step', { n: g.stepIndex ?? '—' })} · ${g.model || '—'}`,
+      `${t('chart.context')}: ${ctxStr}`,
+      `${t('pro.newInput')}: ${fmtNum(inTok)} · ${t('pro.cacheRead')}: ${fmtNum(cacheTok)} (${hit})`,
+      `${t('pro.thinking')}: ${fmtNum(g.thinkingTokens)} · ${t('pro.response')}: ${fmtNum(g.responseTokens)}`,
+      `TPS: ${fmtTps(g.tps)} · TTFT: ${fmtSec(g.ttftSec)} · ${t('chart.cost')}: ${fmtUsd(g.cost)}`,
     ].join('\n');
 
     return `
@@ -283,23 +287,23 @@ function renderRecentTurnsCard(turns) {
   return `
     <div class="card">
       <div class="card-head">
-        <span class="card-label">Ostatnie tury modelu</span>
-        <span class="card-meta">od najnowszej (${list.length})</span>
+        <span class="card-label">${esc(t('pro.recentTurns'))}</span>
+        <span class="card-meta">${esc(t('pro.newestFirst', { n: list.length }))}</span>
       </div>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
               <th>Model</th>
-              <th class="num">Kontekst</th>
+              <th class="num">${esc(t('chart.context'))}</th>
               <th class="num">Input / Cache</th>
               <th class="num">Out</th>
               <th class="num">TPS</th>
               <th class="num">TTFT</th>
-              <th class="num">Koszt</th>
+              <th class="num">${esc(t('chart.cost'))}</th>
             </tr>
           </thead>
-          <tbody>${rows || '<tr><td colspan="7" class="empty-state">Brak tur</td></tr>'}</tbody>
+          <tbody>${rows || `<tr><td colspan="7" class="empty-state">${esc(t('pro.noTurns'))}</td></tr>`}</tbody>
         </table>
       </div>
     </div>
@@ -311,7 +315,7 @@ function renderRecentTurnsCard(turns) {
  */
 export function renderProContextView({ data, catView = 'donut', liveDiff } = {}) {
   if (!data?.found || !data?.conversation) {
-    return '<div class="empty-state">Brak danych dla wybranej rozmowy.</div>';
+    return `<div class="empty-state">${esc(t('pro.noConvData'))}</div>`;
   }
 
   const c = data.conversation;
@@ -321,7 +325,7 @@ export function renderProContextView({ data, catView = 'donut', liveDiff } = {})
   const tokens = c.tokens || {};
   const col = gaugeColor(ctx.pct);
   const pctWidth = clampPct(ctx.pct);
-  const turnsWord = pl(c.turns, 'tura', 'tury', 'tur');
+  const turnsWord = plEn(c.turns, 'tura', 'tury', 'tur', 'turn', 'turns');
   const compactBadge = ctx.compactionCount > 0 ? ` · ${ctx.compactionCount}× compact` : '';
   const durationBadge = c.durationSec !== null && c.durationSec !== undefined
     ? ` · ${fmtDuration(c.durationSec)}`
@@ -329,14 +333,14 @@ export function renderProContextView({ data, catView = 'donut', liveDiff } = {})
   const estPrefix = ctx.compactedPending ? '~' : '';
 
   const parentBtnHtml = c.parentConversationId
-    ? `<div><button type="button" class="back-btn" data-open-conv="${esc(c.parentConversationId)}">← Wróć do głównego agenta</button></div>`
+    ? `<div><button type="button" class="back-btn" data-open-conv="${esc(c.parentConversationId)}">${esc(t('pro.backToRoot'))}</button></div>`
     : '';
 
   const cacheTip = [
     'Prompt Cache',
-    `Średnia sesji: ${cache.sessionRatePct ?? 0}%`,
-    `Ostatnia tura: ${cache.lastRatePct ?? 0}%`,
-    `Oszczędność: ${fmtUsd(cache.savingsUsd)}`,
+    t('pro.sessionAvg', { val: `${cache.sessionRatePct ?? 0}%` }),
+    t('pro.lastTurn', { val: `${cache.lastRatePct ?? 0}%` }),
+    `${t('chart.savings')}: ${fmtUsd(cache.savingsUsd)}`,
   ].join('\n');
 
   const trendHtml = Array.isArray(c.series) && c.series.length >= 2
@@ -352,8 +356,8 @@ export function renderProContextView({ data, catView = 'donut', liveDiff } = {})
           ${renderStatusPill(c.status)}
         </div>
         <div class="card-actions">
-          <span class="card-meta">${c.turns ?? 0} ${turnsWord}${compactBadge}${durationBadge}</span>
-          <button type="button" id="copyReportBtn" class="copy-btn" title="Kopiuj raport diagnostyczny w formacie Markdown">Kopiuj MD</button>
+          <span class="card-meta">${c.turns ?? 0} ${esc(turnsWord)}${compactBadge}${durationBadge}</span>
+          <button type="button" id="copyReportBtn" class="copy-btn" title="${esc(t('copy.title'))}">${esc(t('copy.btn'))}</button>
         </div>
       </div>
 
@@ -362,20 +366,20 @@ export function renderProContextView({ data, catView = 'donut', liveDiff } = {})
           pct: ctx.pct,
           color: col,
           centerText: `${Math.round(ctx.pct)}%`,
-          subText: 'kontekst',
+          subText: t('pro.contextSub'),
           thresholds: true,
         })}
         <div class="ctx-details">
           <div class="bar-track">
             <div class="bar-fill" style="width:${pctWidth.toFixed(1)}%;background:${col}"></div>
-            <span class="bar-tick hover-pt" style="left:72%" data-tip="Próg ostrzegawczy: 72%\nWarto rozważyć /compact"></span>
-            <span class="bar-tick hover-pt" style="left:85%" data-tip="Próg krytyczny: 85%\nZalecane natychmiastowe /compact"></span>
+            <span class="bar-tick hover-pt" style="left:72%" data-tip="${esc(t('pro.warnTickTip'))}"></span>
+            <span class="bar-tick hover-pt" style="left:85%" data-tip="${esc(t('pro.critTickTip'))}"></span>
           </div>
           <div class="ctx-nums">
             <span>${estPrefix}${fmtNum(ctx.used)} / ${fmtNum(ctx.max)}</span>
-            <span>wolne: <b>${estPrefix}${fmtNum(ctx.remaining)}</b></span>
+            <span>${esc(t('pro.freeLabel'))} <b>${estPrefix}${fmtNum(ctx.remaining)}</b></span>
           </div>
-          <div class="card-meta">Progi: 72% ostrzeżenie · 85% /compact</div>
+          <div class="card-meta">${esc(t('pro.thresholdsNote'))}</div>
         </div>
       </div>
 
@@ -385,24 +389,24 @@ export function renderProContextView({ data, catView = 'donut', liveDiff } = {})
 
     <div class="kpi-grid">
       <div class="kpi">
-        <div class="kpi-label">Prędkość (TPS)</div>
+        <div class="kpi-label">${esc(t('pro.kpiTps'))}</div>
         <div class="kpi-value t-info">${fmtTps(speed.lastTps)}</div>
-        <div class="kpi-sub">Śr. sesji: ${fmtTps(speed.avgTps)}</div>
+        <div class="kpi-sub">${esc(t('pro.sessionAvgShort', { val: fmtTps(speed.avgTps) }))}</div>
       </div>
       <div class="kpi">
-        <div class="kpi-label">Opóźnienie (TTFT)</div>
+        <div class="kpi-label">${esc(t('pro.kpiTtft'))}</div>
         <div class="kpi-value">${fmtSec(speed.lastTtftSec)}</div>
-        <div class="kpi-sub">Śr. sesji: ${fmtSec(speed.avgTtftSec)}</div>
+        <div class="kpi-sub">${esc(t('pro.sessionAvgShort', { val: fmtSec(speed.avgTtftSec) }))}</div>
       </div>
       <div class="kpi hover-pt" data-tip="${esc(cacheTip)}">
         <div class="kpi-label">Prompt Cache</div>
         <div class="kpi-value t-ok">${cache.sessionRatePct ?? 0}%</div>
-        <div class="kpi-sub">Oszczędność: ${fmtUsd(cache.savingsUsd)}</div>
+        <div class="kpi-sub">${esc(t('chart.savings'))}: ${fmtUsd(cache.savingsUsd)}</div>
       </div>
       <div class="kpi">
-        <div class="kpi-label">Koszt (API ekw.)</div>
+        <div class="kpi-label">${esc(t('pro.kpiCost'))}</div>
         <div class="kpi-value">${fmtUsd(c.costUsd)}</div>
-        <div class="kpi-sub">Suma: ${fmtNum(tokens.total)} tok</div>
+        <div class="kpi-sub">${esc(t('pro.sumTok', { tok: fmtNum(tokens.total) }))}</div>
       </div>
     </div>
 
@@ -418,23 +422,23 @@ export function renderProContextView({ data, catView = 'donut', liveDiff } = {})
  */
 export function renderProAnalyticsView({ data, metric = 'tokens' } = {}) {
   if (!data) {
-    return '<div class="empty-state">Brak danych analitycznych.</div>';
+    return `<div class="empty-state">${esc(t('pro.noAnalytics'))}</div>`;
   }
 
-  const t = data.totals || {};
+  const totals = data.totals || {};
   const activeMetric = metric === 'cost' ? 'cost' : 'tokens';
-  const rangeLabel = RANGE_LABELS[data.range] || data.range || '';
-  const reqWord = pl(t.requests, 'zapytanie', 'zapytania', 'zapytań');
+  const rangeText = rangeLabel(data.range);
+  const reqWord = plEn(totals.requests, 'zapytanie', 'zapytania', 'zapytań', 'request', 'requests');
   const models = Array.isArray(data.models) ? data.models : [];
-  const modelsWord = pl(models.length, 'model', 'modele', 'modeli');
+  const modelsWord = plEn(models.length, 'model', 'modele', 'modeli', 'model', 'models');
   const convs = Array.isArray(data.recentConversations) ? data.recentConversations : [];
 
   const modelRows = models.map((m) => {
     const share = clampPct(m.sharePct);
     const tip = [
       m.model || 'Model',
-      `Udział kosztu: ${share.toFixed(1)}%`,
-      `Zapytania: ${m.requests ?? 0} · Tokeny: ${fmtNum(m.totalTokens)}`,
+      t('pro.costShare', { pct: share.toFixed(1) }),
+      `${t('pro.requests')}: ${m.requests ?? 0} · ${t('chart.tokens')}: ${fmtNum(m.totalTokens)}`,
       `Cache Hit: ${m.cacheHitPct ?? 0}% · TPS: ${fmtTps(m.avgTps)} · TTFT: ${fmtSec(m.avgTtftSec)}`,
     ].join('\n');
     return `
@@ -451,11 +455,12 @@ export function renderProAnalyticsView({ data, metric = 'tokens' } = {}) {
   }).join('');
 
   const convRows = convs.slice(0, 14).map((conv) => {
-    const label = `${conv.isSubagent ? '↳ ' : ''}${conv.title || 'Rozmowa'}`;
-    const tip = `${label}\nTury: ${conv.turns ?? 0}\nTokeny: ${fmtNum(conv.totalTokens)}\nKoszt API: ${fmtUsd(conv.totalCost)}`;
+    const convTitle = conv.title ? localizeConvTitle(conv.title) : t('pro.chatFallback');
+    const label = `${conv.isSubagent ? '↳ ' : ''}${convTitle}`;
+    const tip = `${label}\n${t('pro.turns')}: ${conv.turns ?? 0}\n${t('chart.tokens')}: ${fmtNum(conv.totalTokens)}\n${t('pro.apiCost')}: ${fmtUsd(conv.totalCost)}`;
     return `
       <tr class="clickable hover-pt" data-open-conv="${esc(conv.id)}" data-tip="${esc(tip)}">
-        <td class="title-cell" title="${esc(conv.title || '')}">${esc(label)}</td>
+        <td class="title-cell" title="${esc(convTitle)}">${esc(label)}</td>
         <td class="num">${conv.turns ?? 0}</td>
         <td class="num">${fmtNum(conv.totalTokens)}</td>
         <td class="num">${fmtUsd(conv.totalCost)}</td>
@@ -466,24 +471,24 @@ export function renderProAnalyticsView({ data, metric = 'tokens' } = {}) {
   return `
     <div class="kpi-grid">
       <div class="kpi">
-        <div class="kpi-label">Tokeny (${esc(rangeLabel)})</div>
-        <div class="kpi-value">${fmtNum(t.totalTokens)}</div>
-        <div class="kpi-sub">${t.requests ?? 0} ${reqWord} · Out: ${fmtNum(t.output)}</div>
+        <div class="kpi-label">${esc(t('pro.tokensRange', { range: rangeText }))}</div>
+        <div class="kpi-value">${fmtNum(totals.totalTokens)}</div>
+        <div class="kpi-sub">${totals.requests ?? 0} ${esc(reqWord)} · Out: ${fmtNum(totals.output)}</div>
       </div>
       <div class="kpi">
-        <div class="kpi-label">Koszt API (ekw.)</div>
-        <div class="kpi-value">${fmtUsd(t.costUsd)}</div>
-        <div class="kpi-sub">Cache: <span class="t-ok">−${fmtUsd(t.cacheSavingsUsd)}</span></div>
+        <div class="kpi-label">${esc(t('pro.apiCostEq'))}</div>
+        <div class="kpi-value">${fmtUsd(totals.costUsd)}</div>
+        <div class="kpi-sub">Cache: <span class="t-ok">−${fmtUsd(totals.cacheSavingsUsd)}</span></div>
       </div>
       <div class="kpi">
         <div class="kpi-label">Cache Hit</div>
-        <div class="kpi-value t-ok">${t.cacheHitPct ?? 0}%</div>
-        <div class="kpi-sub">${fmtNum(t.cacheRead)} tok</div>
+        <div class="kpi-value t-ok">${totals.cacheHitPct ?? 0}%</div>
+        <div class="kpi-sub">${fmtNum(totals.cacheRead)} tok</div>
       </div>
       <div class="kpi">
-        <div class="kpi-label">Śr. szybkość</div>
-        <div class="kpi-value t-info">${fmtTps(t.avgTps)}</div>
-        <div class="kpi-sub">TTFT: ${fmtSec(t.avgTtftSec)}</div>
+        <div class="kpi-label">${esc(t('pro.avgSpeed'))}</div>
+        <div class="kpi-value t-info">${fmtTps(totals.avgTps)}</div>
+        <div class="kpi-sub">TTFT: ${fmtSec(totals.avgTtftSec)}</div>
       </div>
     </div>
 
@@ -491,43 +496,43 @@ export function renderProAnalyticsView({ data, metric = 'tokens' } = {}) {
 
     <div class="card">
       <div class="card-head">
-        <span class="card-label">Podział na modele</span>
-        <span class="card-meta">${models.length} ${modelsWord}</span>
+        <span class="card-label">${esc(t('pro.modelBreakdown'))}</span>
+        <span class="card-meta">${models.length} ${esc(modelsWord)}</span>
       </div>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
               <th>Model</th>
-              <th class="num">Zap.</th>
-              <th class="num">Tokeny</th>
+              <th class="num">${esc(t('pro.thReq'))}</th>
+              <th class="num">${esc(t('pro.thTokens'))}</th>
               <th class="num">Cache</th>
               <th class="num">TPS</th>
               <th class="num">TTFT</th>
-              <th class="num">Koszt ($)</th>
+              <th class="num">${esc(t('pro.thCostUsd'))}</th>
             </tr>
           </thead>
-          <tbody>${modelRows || '<tr><td colspan="7" class="empty-state">Brak danych</td></tr>'}</tbody>
+          <tbody>${modelRows || `<tr><td colspan="7" class="empty-state">${esc(t('basic.noData'))}</td></tr>`}</tbody>
         </table>
       </div>
     </div>
 
     <div class="card">
       <div class="card-head">
-        <span class="card-label">Ostatnie rozmowy</span>
-        <span class="card-meta">kliknij, aby otworzyć</span>
+        <span class="card-label">${esc(t('pro.recentChats'))}</span>
+        <span class="card-meta">${esc(t('pro.clickToOpen'))}</span>
       </div>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>Rozmowa</th>
-              <th class="num">Tury</th>
-              <th class="num">Tokeny</th>
-              <th class="num">Koszt ($)</th>
+              <th>${esc(t('pro.thChat'))}</th>
+              <th class="num">${esc(t('pro.turns'))}</th>
+              <th class="num">${esc(t('pro.thTokens'))}</th>
+              <th class="num">${esc(t('pro.thCostUsd'))}</th>
             </tr>
           </thead>
-          <tbody>${convRows || '<tr><td colspan="4" class="empty-state">Brak rozmów</td></tr>'}</tbody>
+          <tbody>${convRows || `<tr><td colspan="4" class="empty-state">${esc(t('pro.noChats'))}</td></tr>`}</tbody>
         </table>
       </div>
     </div>
@@ -540,20 +545,20 @@ export function renderProAnalyticsView({ data, metric = 'tokens' } = {}) {
 export function renderProQuotaView({ quota } = {}) {
   const groups = quota?.data?.groups || [];
   const errorBanner = quota?.error
-    ? `<div class="alert-banner danger">Nie udało się odświeżyć limitów: ${esc(quota.error)}${groups.length ? ' (wyświetlane ostatnie zapisane dane).' : '.'}</div>`
+    ? `<div class="alert-banner danger">${esc(t('pro.quotaErrPrefix', { err: quota.error }))}${groups.length ? esc(t('pro.quotaErrCached')) : '.'}</div>`
     : '';
 
   if (!groups.length) {
-    return `${errorBanner}<div class="empty-state">${esc(quota?.error || 'Brak danych o limitach (quota).')}</div>`;
+    return `${errorBanner}<div class="empty-state">${esc(quota?.error || t('pro.quotaNoData'))}</div>`;
   }
 
   const fetchedStamp = quota?.fetchedAt
-    ? new Date(quota.fetchedAt).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    ? new Date(quota.fetchedAt).toLocaleTimeString(getLocaleTag(), { hour: '2-digit', minute: '2-digit', second: '2-digit' })
     : '';
   const isCached = Boolean(quota?.error || quota?.fromCache);
   const cardMetaText = isCached
-    ? (fetchedStamp ? `Bufor · ${fetchedStamp}` : 'Bufor')
-    : (fetchedStamp ? `Na żywo · ${fetchedStamp}` : 'Na żywo');
+    ? (fetchedStamp ? `${t('pro.cacheWord')} · ${fetchedStamp}` : t('pro.cacheWord'))
+    : (fetchedStamp ? `${t('pro.liveWord')} · ${fetchedStamp}` : t('pro.liveWord'));
 
   const cards = groups.map((g) => {
     const descHtml = g.description
@@ -599,9 +604,9 @@ export function renderProQuotaView({ quota } = {}) {
   const rulesCard = `
     <div class="card">
       <div class="card-head">
-        <span class="card-label">Zasady limitów Antigravity</span>
+        <span class="card-label">${esc(t('pro.quotaRulesTitle'))}</span>
       </div>
-      <div class="card-meta">W ramach każdej grupy modele dzielą wspólny limit 5-godzinny oraz tygodniowy (zużycie jest proporcjonalne do kosztu tokenów). Limit 5h wygładza bieżące obciążenie, a tygodniowy wynika z planu konta.</div>
+      <div class="card-meta">${esc(t('pro.quotaRulesDesc'))}</div>
     </div>
   `;
 

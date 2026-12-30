@@ -1,4 +1,10 @@
 import {
+  getLang,
+  getLocaleTag,
+  setLang,
+  t,
+} from './ui/i18n.mjs';
+import {
   buildSessionMarkdownReport,
 } from './ui/formatters.mjs';
 import {
@@ -46,6 +52,10 @@ const state = {
   lastAnalyticsData: null,
   lastQuotaData: null,
   lastQuotaFetchedAt: 0,
+  lastStatusLive: true,
+  lastStatusTime: null,
+  lastStatusErrorKey: null,
+  lastStatusErrorMsg: '',
   prevSubagentStatusByConv: new Map(),
 };
 
@@ -90,6 +100,31 @@ function setStatus(live, text) {
   $('liveDot')?.classList.toggle('offline', !live);
   const el = $('statusLine');
   if (el) el.textContent = text;
+}
+
+function setLiveStatus(live) {
+  state.lastStatusLive = live;
+  state.lastStatusTime = new Date();
+  state.lastStatusErrorKey = null;
+  state.lastStatusErrorMsg = '';
+  setStatus(live, `${statusPrefix()} · ${state.lastStatusTime.toLocaleTimeString(getLocaleTag())}`);
+}
+
+function setErrorStatus(key, msg) {
+  state.lastStatusLive = false;
+  state.lastStatusErrorKey = key;
+  state.lastStatusErrorMsg = msg;
+  setStatus(false, t(key, { msg }));
+}
+
+function refreshStatusLine() {
+  if (state.lastStatusErrorKey) {
+    setStatus(false, t(state.lastStatusErrorKey, { msg: state.lastStatusErrorMsg }));
+  } else if (state.lastStatusTime) {
+    setStatus(state.lastStatusLive, `${statusPrefix()} · ${state.lastStatusTime.toLocaleTimeString(getLocaleTag())}`);
+  } else {
+    setStatus(true, t('status.connecting'));
+  }
 }
 
 let tooltipCtrl = { hide() {} };
@@ -159,8 +194,8 @@ function syncAgentsTabBadge(conv) {
   badge.classList.toggle('live', active > 0);
   badge.textContent = active > 0 ? `${active}/${total}` : String(total);
   badge.title = active > 0
-    ? `${active} aktywnych z ${total} podagentów`
-    : `${total} podagentów w tej rozmowie`;
+    ? t('tab.agentsBadgeActive', { active, total })
+    : t('tab.agentsBadgeTotal', { total });
 }
 
 function computeSubagentLiveDiff(conv) {
@@ -183,14 +218,14 @@ function computeSubagentLiveDiff(conv) {
         newIds.add(s.id);
         showToast({
           tone: 'live',
-          title: state.mode === 'basic' ? 'Dołączył pomocnik' : 'Subagent uruchomiony',
+          title: state.mode === 'basic' ? t('toast.spawn.basic') : t('toast.spawn.pro'),
           body: s.title,
         });
       } else if (prevStatus === 'running' && s.status !== 'running') {
         justFinishedIds.add(s.id);
         showToast({
           tone: 'done',
-          title: state.mode === 'basic' ? 'Pomocnik zakończył' : 'Subagent zakończył',
+          title: state.mode === 'basic' ? t('toast.done.basic') : t('toast.done.pro'),
           body: s.title,
         });
       }
@@ -207,6 +242,50 @@ async function apiGet(path) {
   return res.json();
 }
 
+function syncLangUi() {
+  const lang = getLang();
+  document.documentElement.lang = lang;
+
+  const langBtn = $('langToggle');
+  if (langBtn) {
+    langBtn.textContent = lang.toUpperCase();
+    langBtn.title = t('lang.title');
+    langBtn.setAttribute('aria-label', t('lang.aria'));
+  }
+
+  const modeSwitch = $('modeSwitch');
+  if (modeSwitch) {
+    modeSwitch.setAttribute('aria-label', t('mode.aria'));
+    modeSwitch.title = t('mode.title');
+  }
+  const modeBasicBtn = $('modeBasicBtn');
+  const modeProBtn = $('modeProBtn');
+  if (modeBasicBtn) modeBasicBtn.textContent = t('mode.basic');
+  if (modeProBtn) modeProBtn.textContent = t('mode.pro');
+
+  const autoToggle = $('autoToggle');
+  if (autoToggle) {
+    autoToggle.title = state.autoRefresh ? t('auto.onTitle') : t('auto.offTitle');
+    autoToggle.setAttribute('aria-label', t('auto.aria'));
+  }
+
+  const refreshBtn = $('refreshBtn');
+  if (refreshBtn) {
+    refreshBtn.title = t('refresh.title');
+    refreshBtn.setAttribute('aria-label', t('refresh.aria'));
+  }
+
+  const tabsNav = document.querySelector('.tabs');
+  if (tabsNav) tabsNav.setAttribute('aria-label', t('tabs.aria'));
+
+  const rangeAllBtn = $('rangeAllBtn');
+  const metricTokensBtn = $('metricTokensBtn');
+  const metricCostBtn = $('metricCostBtn');
+  if (rangeAllBtn) rangeAllBtn.textContent = t('range.all');
+  if (metricTokensBtn) metricTokensBtn.textContent = t('metric.tokens');
+  if (metricCostBtn) metricCostBtn.textContent = t('metric.cost');
+}
+
 function syncModeUi() {
   const isAdv = state.mode === 'advanced';
   const shell = $('hudShell');
@@ -214,17 +293,17 @@ function syncModeUi() {
 
   const titleEl = $('brandTitle');
   const badgeEl = $('internalBadge');
-  if (titleEl) titleEl.textContent = isAdv ? 'AGY Internal' : 'AGY Asystent';
+  if (titleEl) titleEl.textContent = isAdv ? t('brand.pro') : t('brand.basic');
   if (badgeEl) badgeEl.hidden = !isAdv;
 
   const tabCtx = $('tabBtnContext');
   const tabAgt = $('tabAgentsLabel');
   const tabAna = $('tabBtnAnalytics');
   const tabQuo = $('tabBtnQuota');
-  if (tabCtx) tabCtx.textContent = isAdv ? 'Kontekst' : 'Przegląd';
-  if (tabAgt) tabAgt.textContent = isAdv ? 'Agenci' : 'Zespół';
-  if (tabAna) tabAna.textContent = isAdv ? 'Koszty' : 'Aktywność';
-  if (tabQuo) tabQuo.textContent = 'Limity';
+  if (tabCtx) tabCtx.textContent = isAdv ? t('tab.context.pro') : t('tab.context.basic');
+  if (tabAgt) tabAgt.textContent = isAdv ? t('tab.agents.pro') : t('tab.agents.basic');
+  if (tabAna) tabAna.textContent = isAdv ? t('tab.analytics.pro') : t('tab.analytics.basic');
+  if (tabQuo) tabQuo.textContent = t('tab.quota');
 
   const metricGroup = $('metricGroup');
   if (metricGroup) metricGroup.hidden = !isAdv;
@@ -233,6 +312,20 @@ function syncModeUi() {
     const active = btn.dataset.mode === state.mode;
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-pressed', String(active));
+  });
+}
+
+function toggleLang() {
+  const next = getLang() === 'pl' ? 'en' : 'pl';
+  setLang(next);
+  hideTooltip();
+  runViewTransition(() => {
+    syncLangUi();
+    syncModeUi();
+    syncConvPicker();
+    syncAgentsTabBadge(state.lastConvData?.conversation);
+    rerenderCurrent();
+    refreshStatusLine();
   });
 }
 
@@ -247,6 +340,7 @@ function setMode(next) {
     syncModeUi();
     syncConvPicker();
     rerenderCurrent();
+    refreshStatusLine();
   });
 }
 
@@ -331,18 +425,18 @@ function bindDynamicActions(root) {
       const md = buildSessionMarkdownReport(conv);
       try {
         await navigator.clipboard.writeText(md);
-        copyBtn.textContent = 'Skopiowano ✓';
+        copyBtn.textContent = t('copy.done');
         copyBtn.classList.add('copied');
         setTimeout(() => {
           if (copyBtn.isConnected) {
-            copyBtn.textContent = 'Kopiuj MD';
+            copyBtn.textContent = t('copy.btn');
             copyBtn.classList.remove('copied');
           }
         }, 1800);
       } catch {
-        copyBtn.textContent = 'Błąd kopiowania';
+        copyBtn.textContent = t('copy.err');
         setTimeout(() => {
-          if (copyBtn.isConnected) copyBtn.textContent = 'Kopiuj MD';
+          if (copyBtn.isConnected) copyBtn.textContent = t('copy.btn');
         }, 1800);
       }
     });
@@ -443,7 +537,7 @@ function setRefreshingUi(active) {
 }
 
 function statusPrefix() {
-  return state.mode === 'advanced' ? 'Internal Runtime' : 'Na żywo';
+  return state.mode === 'advanced' ? t('status.livePro') : t('status.liveBasic');
 }
 
 async function refresh(force = false, { animate = false } = {}) {
@@ -485,22 +579,23 @@ async function refresh(force = false, { animate = false } = {}) {
         },
         { animate: animate || hasLiveChange }
       );
-      setStatus(data.sync?.live !== false, `${statusPrefix()} · ${new Date().toLocaleTimeString('pl-PL')}`);
+      setLiveStatus(data.sync?.live !== false);
     } else if (targetTab === 'analytics') {
       const analytics = await apiGet(`/api/analytics?range=${encodeURIComponent(state.range)}${f}`);
       if (seq !== state.reqSeq || state.tab !== 'analytics') return;
       runViewTransition(() => renderAnalyticsView(analytics), { animate });
-      setStatus(analytics.sync?.live !== false, `${statusPrefix()} · ${new Date().toLocaleTimeString('pl-PL')}`);
+      setLiveStatus(analytics.sync?.live !== false);
     } else {
       const q = await apiGet(`/api/quota${force ? '?force=1' : ''}`);
       if (seq !== state.reqSeq || state.tab !== 'quota') return;
       if (!q?.error) state.lastQuotaFetchedAt = Date.now();
       runViewTransition(() => renderQuotaView(q), { animate });
-      setStatus(!q.error, q.error ? `Błąd limitów: ${q.error}` : `${statusPrefix()} · ${new Date().toLocaleTimeString('pl-PL')}`);
+      if (q.error) setErrorStatus('status.quotaErr', q.error);
+      else setLiveStatus(true);
     }
   } catch (err) {
     if (seq !== state.reqSeq) return;
-    setStatus(false, `Błąd połączenia: ${err.message}`);
+    setErrorStatus('status.connErr', err.message);
   } finally {
     if (seq === state.reqSeq) {
       state.inFlight = false;
@@ -564,6 +659,8 @@ $('metricGroup')?.querySelectorAll('.seg').forEach((btn) => {
   });
 });
 
+$('langToggle')?.addEventListener('click', toggleLang);
+
 $('refreshBtn')?.addEventListener('click', () => refresh(true));
 
 $('autoToggle')?.addEventListener('click', () => {
@@ -575,8 +672,8 @@ $('autoToggle')?.addEventListener('click', () => {
   if (toggle) {
     toggle.setAttribute('aria-pressed', String(state.autoRefresh));
     toggle.title = state.autoRefresh
-      ? 'Auto-odświeżanie co 5s (aktywne)'
-      : 'Auto-odświeżanie wyłączone (kliknij, aby włączyć)';
+      ? t('auto.onTitle')
+      : t('auto.offTitle');
   }
   resetAutoTimer();
 });
@@ -589,6 +686,7 @@ window.addEventListener('keydown', (e) => {
   else if (e.key === '3') { switchTab('analytics', { animate: true }); refresh(false); }
   else if (e.key === '4') { switchTab('quota', { animate: true }); refresh(false); }
   else if (e.key.toLowerCase() === 'm') { setMode(state.mode === 'basic' ? 'advanced' : 'basic'); }
+  else if (e.key.toLowerCase() === 'l') { toggleLang(); }
   else if (e.key.toLowerCase() === 'r') { refresh(true); }
 });
 
@@ -600,7 +698,9 @@ new MutationObserver(() => syncThemeTone()).observe(document.documentElement, {
 window.matchMedia?.('(prefers-color-scheme: light)').addEventListener?.('change', syncThemeTone);
 
 syncThemeTone();
+syncLangUi();
 syncModeUi();
+setStatus(true, t('status.connecting'));
 syncConvToolbarVisibility();
 refresh(true);
 resetAutoTimer();
