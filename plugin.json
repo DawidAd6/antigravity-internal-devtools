@@ -1,0 +1,21 @@
+{
+  "name": "telemetry-hud",
+  "displayName": "Internal DevTools",
+  "description": "Real-time telemetry HUD & agent inspector for Antigravity — 100% local, zero extra tokens. Switch between a friendly non-technical Assistant overview and a full Pro DevTools cockpit featuring live context window & /compact tracking, searchable conversation picker, subagent circuit topology & parallel Gantt timeline, TPS/TTFT trends, Prompt Cache savings, API cost analytics, and 5h/weekly quota gauges.",
+  "logo": "assets/logo.svg",
+  "version": "2.2.1",
+  "author": {
+    "name": "DawidAd6",
+    "url": "https://github.com/DawidAd6"
+  },
+  "homepage": "https://github.com/DawidAd6/antigravity-internal-devtools",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/DawidAd6/antigravity-internal-devtools"
+  },
+  "suggestedPrompts": [
+    "Otwórz panel Internal DevTools i sprawdź zajętość kontekstu oraz aktywnych podagentów",
+    "Pokaż podział tokenów, trafność Prompt Cache oraz koszt API z ostatnich 7 dni",
+    "Sprawdź pozostałe limity 5-godzinne i tygodniowe oraz prędkość generowania (TPS)"
+  ]
+}

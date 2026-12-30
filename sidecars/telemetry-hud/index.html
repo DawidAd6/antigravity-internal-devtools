@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AGY Internal — DevTools</title>
+  <script src="/preload.js"></script>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="hud-shell" id="hudShell" data-mode="basic">
+    <header class="hud-header">
+      <div class="brand">
+        <div class="brand-icon" title="Antigravity Internal Runtime Inspector">
+          <svg width="24" height="24" viewBox="0 0 128 128" fill="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="hdrGrad" x1="16" y1="14" x2="112" y2="114" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#38bdf8"/>
+                <stop offset="52%" stop-color="#6366f1"/>
+                <stop offset="100%" stop-color="#a855f7"/>
+              </linearGradient>
+            </defs>
+            <path d="M64 14L107 34V65C107 90.5 88.8 109.2 64 115C39.2 109.2 21 90.5 21 65V34L64 14Z" fill="#111827" stroke="url(#hdrGrad)" stroke-width="7" stroke-linejoin="round"/>
+            <path d="M45 52L58 63L45 74" stroke="#f8fafc" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M64 74H83" stroke="url(#hdrGrad)" stroke-width="7.5" stroke-linecap="round"/>
+            <circle cx="64" cy="39" r="4" fill="#38bdf8"/>
+          </svg>
+          <span class="pulse-dot" id="liveDot" title="Połączenie z Antigravity"></span>
+        </div>
+        <div class="brand-text">
+          <div class="brand-title-row">
+            <h1 id="brandTitle">AGY Asystent</h1>
+            <span class="internal-badge" id="internalBadge" hidden>STAFF · DEV</span>
+          </div>
+          <div class="subtitle" id="statusLine">Łączenie z asystentem…</div>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <div class="mode-switch" id="modeSwitch" role="group" aria-label="Tryb widoku" title="Przełącz widok (klawisz M)">
+          <button class="mode-opt active" data-mode="basic" aria-pressed="true">Podstawowy</button>
+          <button class="mode-opt" data-mode="advanced" aria-pressed="false">Rozbudowany</button>
+        </div>
+        <button class="icon-btn" id="autoToggle" title="Auto-odświeżanie co 5s (aktywne)" aria-pressed="true" aria-label="Przełącz auto-odświeżanie">
+          <span class="live-chip active" id="liveChip">5s</span>
+        </button>
+        <button class="icon-btn" id="refreshBtn" title="Odśwież teraz (R)" aria-label="Odśwież dane">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+    <nav class="tabs" role="tablist" aria-label="Sekcje panelu">
+      <button class="tab active" data-tab="context" role="tab" aria-selected="true" aria-controls="panel-context" id="tabBtnContext">Przegląd</button>
+      <button class="tab" data-tab="agents" role="tab" aria-selected="false" aria-controls="panel-agents" id="tabBtnAgents">
+        <span id="tabAgentsLabel">Zespół</span>
+        <span class="tab-badge" id="agentsTabBadge" hidden>0</span>
+      </button>
+      <button class="tab" data-tab="analytics" role="tab" aria-selected="false" aria-controls="panel-analytics" id="tabBtnAnalytics">Aktywność</button>
+      <button class="tab" data-tab="quota" role="tab" aria-selected="false" aria-controls="panel-quota" id="tabBtnQuota">Limity</button>
+    </nav>
+
+    <div class="conv-toolbar" id="convToolbar">
+      <div class="conv-picker" id="convPicker">
+        <button
+          type="button"
+          class="picker-trigger"
+          id="convPickerBtn"
+          aria-haspopup="listbox"
+          aria-expanded="false"
+          aria-controls="convPickerMenu"
+          aria-label="Wybierz rozmowę"
+        >
+          <span class="picker-trigger-lead" id="convPickerLead" aria-hidden="true"></span>
+          <span class="picker-trigger-main">
+            <span class="picker-trigger-title" id="convPickerTitle">Ładowanie rozmów…</span>
+            <span class="picker-trigger-sub" id="convPickerSub"></span>
+          </span>
+          <span class="picker-ctx-pill" id="convPickerPct" hidden></span>
+          <span class="picker-chevron" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>
+          </span>
+        </button>
+
+        <div class="picker-menu" id="convPickerMenu" popover="auto" role="dialog" aria-label="Lista rozmów">
+          <div class="picker-search-wrap">
+            <svg class="picker-search-icon" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
+            <input
+              type="search"
+              id="convPickerSearch"
+              class="picker-search"
+              placeholder="Szukaj rozmowy lub agenta…"
+              autocomplete="off"
+              spellcheck="false"
+              aria-label="Szukaj rozmowy lub agenta"
+            />
+            <button type="button" class="picker-search-clear" id="convPickerClear" hidden aria-label="Wyczyść wyszukiwanie">×</button>
+          </div>
+          <div class="picker-list" id="convPickerList" role="listbox" aria-label="Rozmowy"></div>
+        </div>
+      </div>
+    </div>
+
+    <main class="hud-main" id="hudMain">
+      <!-- TAB 1: CONTEXT / OVERVIEW -->
+      <section class="tab-panel active" id="panel-context" role="tabpanel" aria-labelledby="tabBtnContext">
+        <div id="contextContent" class="stack"></div>
+      </section>
+
+      <!-- TAB 2: AGENTS / TEAM -->
+      <section class="tab-panel" id="panel-agents" role="tabpanel" aria-labelledby="tabBtnAgents">
+        <div id="agentsContent" class="stack"></div>
+      </section>
+
+      <!-- TAB 3: ANALYTICS / ACTIVITY -->
+      <section class="tab-panel" id="panel-analytics" role="tabpanel" aria-labelledby="tabBtnAnalytics">
+        <div class="toolbar between">
+          <div class="seg-group" id="rangeGroup">
+            <button class="seg" data-range="24h">24h</button>
+            <button class="seg active" data-range="7d">7d</button>
+            <button class="seg" data-range="30d">30d</button>
+            <button class="seg" data-range="all">Wszystko</button>
+          </div>
+          <div class="seg-group" id="metricGroup">
+            <button class="seg active" data-metric="tokens">Tokeny</button>
+            <button class="seg" data-metric="cost">Koszt $</button>
+          </div>
+        </div>
+        <div id="analyticsContent" class="stack"></div>
+      </section>
+
+      <!-- TAB 4: QUOTA -->
+      <section class="tab-panel" id="panel-quota" role="tabpanel" aria-labelledby="tabBtnQuota">
+        <div id="quotaContent" class="stack"></div>
+      </section>
+    </main>
+  </div>
+
+  <div class="tooltip" id="chartTooltip" role="tooltip" aria-hidden="true" hidden></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
